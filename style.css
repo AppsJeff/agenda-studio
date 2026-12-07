@@ -879,3 +879,15 @@ body {
   cursor: pointer; padding: 6px;
 }
 .login-error.ok { color: var(--text); }
+
+/* ---------- Mostrar / ocultar senha ---------- */
+.pass-wrap { position: relative; display: flex; }
+.pass-wrap input { flex: 1; padding-right: 84px !important; }
+.pass-eye {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  background: transparent; border: 1px solid var(--line); border-radius: 5px;
+  color: var(--muted); font-family: inherit; font-size: 11px;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 7px 10px; cursor: pointer;
+}
+.pass-eye:hover, .pass-eye:focus-visible { color: var(--text); border-color: var(--muted); outline: none; }

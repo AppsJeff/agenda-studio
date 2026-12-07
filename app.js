@@ -160,6 +160,7 @@ document.getElementById("login-people").addEventListener("click", (ev) => {
   emailEl.value = EMAIL_DE[chave] || "";
   emailEl.classList.toggle("hidden", !!EMAIL_DE[chave]); // e-mail já configurado: só pede a senha
   document.getElementById("login-password").value = "";
+  ocultarSenha();
   document.getElementById("login-step-quem").classList.add("hidden");
   document.getElementById("login-step-senha").classList.remove("hidden");
   document.getElementById("login-error").textContent = "";
@@ -187,6 +188,23 @@ document.getElementById("reset-btn").addEventListener("click", async () => {
       ? "Esse e-mail não parece certo. Confira e tente de novo."
       : "Não foi possível enviar o e-mail agora. Confira o endereço ou fale com o Jeferson.";
   }
+});
+
+// Botão "Mostrar / Ocultar" a senha
+function ocultarSenha() {
+  document.getElementById("login-password").type = "password";
+  const b = document.getElementById("toggle-pass");
+  b.textContent = "Mostrar";
+  b.setAttribute("aria-label", "Mostrar senha");
+}
+document.getElementById("toggle-pass").addEventListener("click", () => {
+  const campo = document.getElementById("login-password");
+  const b = document.getElementById("toggle-pass");
+  const mostrar = campo.type === "password";
+  campo.type = mostrar ? "text" : "password";
+  b.textContent = mostrar ? "Ocultar" : "Mostrar";
+  b.setAttribute("aria-label", mostrar ? "Ocultar senha" : "Mostrar senha");
+  campo.focus();
 });
 
 document.getElementById("login-back").addEventListener("click", () => {

@@ -24,7 +24,10 @@
       <form id="login-step-senha" class="login-step hidden" autocomplete="on">
         <div id="login-chosen" class="login-chosen"></div>
         <input id="login-email" type="email" placeholder="E-mail" autocomplete="username" />
-        <input id="login-password" type="password" placeholder="Senha" autocomplete="current-password" />
+        <div class="pass-wrap">
+          <input id="login-password" type="password" placeholder="Senha" autocomplete="current-password" />
+          <button id="toggle-pass" type="button" class="pass-eye" aria-label="Mostrar senha">Mostrar</button>
+        </div>
         <button id="login-btn" type="submit" class="btn-primary">Entrar</button>
         <button id="reset-btn" type="button" class="link-btn">Esqueci / criar minha senha</button>
         <button id="login-back" type="button" class="btn-ghost">‹ Escolher outra pessoa</button>
