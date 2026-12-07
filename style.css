@@ -891,3 +891,4 @@ body {
   padding: 7px 10px; cursor: pointer;
 }
 .pass-eye:hover, .pass-eye:focus-visible { color: var(--text); border-color: var(--muted); outline: none; }
+#login-email[readonly] { color: var(--muted); background: transparent; }

@@ -104,6 +104,8 @@ if (DEMO) {
   firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   auth.languageCode = "pt"; // e-mails do Firebase em português
+  // Continua logado neste aparelho até tocar em "Trocar usuário"
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
   var db = firebase.firestore();
   let unsub = null;
   store = {
@@ -158,7 +160,10 @@ document.getElementById("login-people").addEventListener("click", (ev) => {
     `<span class="avatar" style="--c:${p.cor}">${p.nome[0]}</span><span>${p.nome}</span>`;
   const emailEl = document.getElementById("login-email");
   emailEl.value = EMAIL_DE[chave] || "";
-  emailEl.classList.toggle("hidden", !!EMAIL_DE[chave]); // e-mail já configurado: só pede a senha
+  // E-mail aparece já preenchido (só leitura): assim o iPhone/iPad oferece
+  // "Salvar senha" nas Chaves do iCloud e preenche sozinho com Face ID nas próximas vezes
+  emailEl.classList.remove("hidden");
+  emailEl.readOnly = !!EMAIL_DE[chave];
   document.getElementById("login-password").value = "";
   ocultarSenha();
   document.getElementById("login-step-quem").classList.add("hidden");
