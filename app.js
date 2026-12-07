@@ -1,0 +1,657 @@
+/* ==========================================================
+   AGENDA STUDIO — Mousik
+   Cada compromisso tem uma lista de "participantes".
+   Só quem está na lista consegue ver o compromisso.
+   A Vanessa (secretária) entra automaticamente em todos.
+   ========================================================== */
+
+const PESSOAS = [
+  { chave: "jeferson", nome: "Jeferson", cor: "#F3F3F1" },
+  { chave: "john",      nome: "John",      cor: "#C4C4C0" },
+  { chave: "umberto",  nome: "Umberto",  cor: "#9A9A96" },
+  { chave: "vanessa",   nome: "Vanessa",   cor: "#6E6E6A", sempre: true },
+];
+const PESSOA = Object.fromEntries(PESSOAS.map((p) => [p.chave, p]));
+const MARCAVEIS = PESSOAS.filter((p) => !p.sempre); // os que podem ser marcados um a um
+
+// Tipos de compromisso (só a Reunião Externa pede endereço)
+const TIPOS = [
+  { id: "externa",  nome: "Reunião Externa", endereco: true },
+  { id: "studio",   nome: "Reunião Studio" },
+  { id: "producao", nome: "Produção" },
+  { id: "voz",      nome: "Voz" },
+  { id: "comite",   nome: "Comitê Mousik" },
+];
+const TIPO = Object.fromEntries(TIPOS.map((t) => [t.id, t]));
+const nomeTipo = (e) => TIPO[e.tipo]?.nome || "";
+const tituloDe = (e) => e.titulo || nomeTipo(e) || "Compromisso";
+
+const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+  "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+const TITULOS = {
+  semana: ["Semana", "Compromissos da semana"],
+  mes: ["Mês", "Visão do mês"],
+  proximos: ["Próximos", "Próximos compromissos"],
+  painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
+};
+
+const DEMO = typeof firebase === "undefined" ||
+  typeof firebaseConfig === "undefined" || String(firebaseConfig.apiKey).includes("COLE");
+
+let state = {
+  me: null,            // chave da pessoa logada
+  email: "",
+  tab: "semana",
+  eventos: [],         // compromissos que eu posso ver
+  semanaRef: new Date(),
+  mesRef: new Date(),
+  filtro: "",          // chave de pessoa ou ""
+  editingId: null,
+  draftPessoas: new Set(),
+};
+
+/* ---------------------- UTILITÁRIOS ---------------------- */
+
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const inicioSemana = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; return addDays(x, -dow); };
+const hojeStr = () => ymd(new Date());
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dataBonita = (s) => { const d = parseYmd(s); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
+
+function ordenar(lista) {
+  return [...lista].sort((a, b) => (a.data + (a.inicio || "99")).localeCompare(b.data + (b.inicio || "99")));
+}
+function visiveis() {
+  const lista = state.filtro ? state.eventos.filter((e) => e.participantes.includes(state.filtro)) : state.eventos;
+  return ordenar(lista);
+}
+function doDia(dataStr) { return visiveis().filter((e) => e.data === dataStr); }
+function ehTodos(e) { return MARCAVEIS.every((p) => e.participantes.includes(p.chave)); }
+
+/* ---------------------- CAMADA DE DADOS ---------------------- */
+
+let store;
+
+if (DEMO) {
+  // Dados de exemplo, só em memória
+  const seg = inicioSemana(new Date());
+  let demoData = [
+    { id: "d1", tipo: "comite", titulo: "Pauta da semana", data: ymd(seg), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "john", "umberto", "vanessa"] },
+    { id: "d2", tipo: "voz", titulo: "Guga Nandes", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
+    { id: "d3", tipo: "producao", titulo: "Mix do single", data: ymd(addDays(seg, 2)), inicio: "15:00", fim: "", obs: "", participantes: ["john", "vanessa"] },
+    { id: "d4", tipo: "studio", titulo: "Visita do cliente", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
+    { id: "d5", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
+  ];
+  let ouvinte = null;
+  const emitir = () => ouvinte && ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
+  store = {
+    listen(cb) { ouvinte = cb; emitir(); },
+    async save(id, data) {
+      if (id) demoData = demoData.map((e) => (e.id === id ? { ...e, ...data } : e));
+      else demoData.push({ id: "d" + Date.now(), ...data });
+      emitir();
+    },
+    async remove(id) { demoData = demoData.filter((e) => e.id !== id); emitir(); },
+    stop() {},
+  };
+} else {
+  firebase.initializeApp(firebaseConfig);
+  var auth = firebase.auth();
+  auth.languageCode = "pt"; // e-mails do Firebase em português
+  var db = firebase.firestore();
+  let unsub = null;
+  store = {
+    listen(cb) {
+      if (unsub) unsub();
+      unsub = db.collection("compromissos")
+        .where("participantes", "array-contains", state.me)
+        .onSnapshot((snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+          (err) => { console.error(err); alert("Erro ao carregar a agenda: " + err.message); });
+    },
+    async save(id, data) {
+      const meta = { atualizadoPor: PESSOA[state.me].nome, atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() };
+      if (id) await db.collection("compromissos").doc(id).update({ ...data, ...meta });
+      else await db.collection("compromissos").add({ ...data, ...meta, criadoPor: PESSOA[state.me].nome, criadoEm: firebase.firestore.FieldValue.serverTimestamp() });
+    },
+    async remove(id) { await db.collection("compromissos").doc(id).delete(); },
+    stop() { if (unsub) unsub(); unsub = null; },
+  };
+}
+
+/* ---------------------- LOGIN / TROCAR USUÁRIO ---------------------- */
+// Toca no nome, digita a senha. "Trocar usuário" sai da conta e volta para os nomes.
+
+const EMAIL_DE = (typeof EMAILS !== "undefined" && EMAILS) || {};
+let erroPendente = "";
+
+function mostrarQuem() {
+  store.stop();
+  state.me = null;
+  state.eventos = [];
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("login-screen").classList.remove("hidden");
+  document.getElementById("login-error").className = "login-error";
+  document.getElementById("login-error").textContent = erroPendente;
+  erroPendente = "";
+  document.getElementById("login-step-quem").classList.remove("hidden");
+  document.getElementById("login-step-senha").classList.add("hidden");
+  document.getElementById("login-people").innerHTML = PESSOAS.map((p) => `
+    <button class="person-card" data-pessoa="${p.chave}" style="--c:${p.cor}">
+      <span class="avatar">${p.nome[0]}</span>
+      <span class="person-name">${p.nome}</span>
+    </button>`).join("");
+}
+
+document.getElementById("login-people").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-pessoa]");
+  if (!b) return;
+  const chave = b.dataset.pessoa;
+  if (DEMO) return entrarComo(chave); // na prévia não pede senha
+  const p = PESSOA[chave];
+  document.getElementById("login-chosen").innerHTML =
+    `<span class="avatar" style="--c:${p.cor}">${p.nome[0]}</span><span>${p.nome}</span>`;
+  const emailEl = document.getElementById("login-email");
+  emailEl.value = EMAIL_DE[chave] || "";
+  emailEl.classList.toggle("hidden", !!EMAIL_DE[chave]); // e-mail já configurado: só pede a senha
+  document.getElementById("login-password").value = "";
+  document.getElementById("login-step-quem").classList.add("hidden");
+  document.getElementById("login-step-senha").classList.remove("hidden");
+  document.getElementById("login-error").textContent = "";
+  (EMAIL_DE[chave] ? document.getElementById("login-password") : emailEl).focus();
+});
+
+// "Esqueci / criar minha senha": o Firebase manda um e-mail com link para a pessoa criar a senha
+document.getElementById("reset-btn").addEventListener("click", async () => {
+  const msg = document.getElementById("login-error");
+  const email = document.getElementById("login-email").value.trim();
+  msg.className = "login-error";
+  if (!email) {
+    document.getElementById("login-email").classList.remove("hidden");
+    msg.textContent = "Digite seu e-mail e toque de novo em “Esqueci / criar minha senha”.";
+    return;
+  }
+  if (DEMO) { msg.className = "login-error ok"; msg.textContent = "Na prévia não envia e-mail."; return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    msg.className = "login-error ok";
+    msg.textContent = `Pronto! Enviamos um e-mail para ${email} com o link para criar sua senha. Veja também a caixa de spam.`;
+  } catch (err) {
+    console.error(err);
+    msg.textContent = err.code === "auth/invalid-email"
+      ? "Esse e-mail não parece certo. Confira e tente de novo."
+      : "Não foi possível enviar o e-mail agora. Confira o endereço ou fale com o Jeferson.";
+  }
+});
+
+document.getElementById("login-back").addEventListener("click", () => {
+  document.getElementById("login-error").textContent = "";
+  document.getElementById("login-step-quem").classList.remove("hidden");
+  document.getElementById("login-step-senha").classList.add("hidden");
+});
+
+function entrarComo(chave, uid, dadosMembro) {
+  if (!PESSOA[chave]) return mostrarQuem();
+  state.me = chave;
+  state.uid = uid || "";
+  state.icalToken = (dadosMembro && dadosMembro.icalToken) || "";
+  state.filtro = "";
+  const ehVanessa = !!PESSOA[chave].sempre;
+  document.getElementById("nav-painel").classList.toggle("hidden", !ehVanessa);
+  state.tab = ehVanessa ? "painel" : "semana";
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
+  document.getElementById("login-screen").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("me-label").textContent = PESSOA[chave].nome;
+  store.listen((lista) => { state.eventos = lista; render(); });
+}
+
+if (DEMO) {
+  document.getElementById("demo-banner").classList.remove("hidden");
+  document.getElementById("switch-btn").addEventListener("click", mostrarQuem);
+  window.addEventListener("DOMContentLoaded", mostrarQuem);
+} else {
+  document.getElementById("login-step-senha").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const email = document.getElementById("login-email").value.trim();
+    const pass = document.getElementById("login-password").value;
+    const errEl = document.getElementById("login-error");
+    errEl.className = "login-error";
+    errEl.textContent = "";
+    if (!email || !pass) { errEl.textContent = "Preencha e-mail e senha."; return; }
+    auth.signInWithEmailAndPassword(email, pass).catch((err) => {
+      errEl.textContent = "E-mail ou senha incorretos.";
+      console.error(err);
+    });
+  });
+  document.getElementById("switch-btn").addEventListener("click", () => auth.signOut());
+
+  auth.onAuthStateChanged(async (user) => {
+    if (!user) return mostrarQuem();
+    const doc = await db.collection("membros").doc(user.uid).get().catch(() => null);
+    const chave = doc && doc.exists ? doc.data().chave : null;
+    if (!chave || !PESSOA[chave]) {
+      erroPendente = "Esse usuário ainda não foi cadastrado na agenda (coleção membros).";
+      await auth.signOut();
+      return;
+    }
+    entrarComo(chave, user.uid, doc.data());
+  });
+}
+
+/* ---------------------- NAVEGAÇÃO ---------------------- */
+
+
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b === btn));
+    render();
+  });
+});
+
+/* ---------------------- RENDER ---------------------- */
+
+function render() {
+  const [eyebrow, title] = TITULOS[state.tab];
+  document.getElementById("tab-eyebrow").textContent = eyebrow;
+  document.getElementById("tab-title").textContent = title;
+  const c = document.getElementById("content");
+  if (state.tab === "painel") c.innerHTML = renderPainel();
+  if (state.tab === "semana") c.innerHTML = renderFiltro() + renderSemana();
+  if (state.tab === "mes") c.innerHTML = renderFiltro() + renderMes();
+  if (state.tab === "proximos") c.innerHTML = renderFiltro() + renderProximos();
+}
+
+function renderFiltro() {
+  // Só faz sentido filtrar por pessoas que aparecem nos meus compromissos
+  const opcoes = MARCAVEIS.map((p) =>
+    `<button class="chip ${state.filtro === p.chave ? "on" : ""}" data-filtro="${p.chave}" style="--c:${p.cor}">${p.nome}</button>`).join("");
+  return `<div class="filter-bar chip-row">
+    <button class="chip ${state.filtro === "" ? "on" : ""}" data-filtro="" style="--c:#F3F3F1">Todos</button>
+    ${opcoes}
+  </div>`;
+}
+
+function pessoasChips(e) {
+  if (ehTodos(e)) return `<span class="pill pill-todos">Todos</span>`;
+  return e.participantes
+    .filter((k) => PESSOA[k] && !PESSOA[k].sempre)
+    .map((k) => `<span class="pill" style="color:${PESSOA[k].cor};border:1px solid ${PESSOA[k].cor}55">${PESSOA[k].nome}</span>`)
+    .join("");
+}
+
+function horario(e) {
+  if (!e.inicio) return "Dia todo";
+  return e.fim ? `${e.inicio} – ${e.fim}` : e.inicio;
+}
+
+function eventCard(e, mostrarData = false) {
+  const meu = e.participantes.includes(state.me) && !PESSOA[state.me].sempre;
+  const end = e.endereco || e.local;
+  return `
+    <div class="ev-card ${meu ? "mine" : ""}" data-ev="${e.id}" role="button" tabindex="0">
+      <div class="ev-time">${mostrarData ? `<span class="ev-date">${dataBonita(e.data)}</span>` : ""}${horario(e)}</div>
+      <div class="ev-main">
+        ${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}
+        <p class="task-title">${esc(tituloDe(e))}</p>
+        ${end ? `<a class="ev-end" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
+        ${e.obs ? `<p class="task-obs">${esc(e.obs)}</p>` : ""}
+      </div>
+      <div class="ev-side">
+        <div class="ev-people">${pessoasChips(e)}</div>
+        <span class="task-edit-btn">✎ Editar</span>
+      </div>
+    </div>`;
+}
+
+function renderSemana() {
+  const seg = inicioSemana(state.semanaRef);
+  const dom = addDays(seg, 6);
+  const titulo = seg.getMonth() === dom.getMonth()
+    ? `${seg.getDate()} a ${dom.getDate()} de ${MESES[seg.getMonth()]}`
+    : `${seg.getDate()} de ${MESES[seg.getMonth()]} a ${dom.getDate()} de ${MESES[dom.getMonth()]}`;
+  let html = `
+    <div class="cal-header">
+      <button class="btn-small" data-nav="sem-prev">‹</button>
+      <span class="cal-title">${titulo}</span>
+      <button class="btn-small" data-nav="sem-next">›</button>
+      <button class="btn-small" data-nav="sem-hoje">Hoje</button>
+    </div>`;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(seg, i);
+    const ds = ymd(d);
+    const evs = doDia(ds);
+    html += `
+      <section class="day-block ${ds === hojeStr() ? "today" : ""}">
+        <div class="day-head">
+          <span class="day-name">${DIAS[d.getDay()]}</span>
+          <span class="day-date">${dataBonita(ds)}</span>
+          ${ds === hojeStr() ? `<span class="today-tag">Hoje</span>` : ""}
+          <button class="day-add" data-add="${ds}" title="Novo compromisso neste dia">+</button>
+        </div>
+        ${evs.length ? evs.map((e) => eventCard(e)).join("") : `<p class="day-empty">Nenhum compromisso</p>`}
+      </section>`;
+  }
+  return html;
+}
+
+function renderMes() {
+  const ref = state.mesRef;
+  const primeiro = new Date(ref.getFullYear(), ref.getMonth(), 1);
+  const diasNoMes = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+  const offset = (primeiro.getDay() + 6) % 7; // começa na segunda
+  let cells = "";
+  for (let i = 0; i < offset; i++) cells += `<div class="cal-cell empty"></div>`;
+  for (let dia = 1; dia <= diasNoMes; dia++) {
+    const ds = ymd(new Date(ref.getFullYear(), ref.getMonth(), dia));
+    const evs = doDia(ds);
+    cells += `
+      <div class="cal-cell ${ds === hojeStr() ? "today" : ""}" data-dia="${ds}">
+        <div class="cal-day-num">${dia}</div>
+        ${evs.slice(0, 3).map((e) => {
+          const cor = ehTodos(e) ? "#FFFFFF" : (PESSOA[e.participantes.find((k) => !PESSOA[k]?.sempre)]?.cor || "#6E6E6A");
+          return `<button class="cal-event" data-ev="${e.id}" style="color:${cor}">${e.inicio ? e.inicio + " " : ""}${esc(tituloDe(e))}</button>`;
+        }).join("")}
+        ${evs.length > 3 ? `<span class="cal-more">+${evs.length - 3}</span>` : ""}
+      </div>`;
+  }
+  return `
+    <div class="cal-header">
+      <button class="btn-small" data-nav="mes-prev">‹</button>
+      <span class="cal-title">${MESES[ref.getMonth()]} ${ref.getFullYear()}</span>
+      <button class="btn-small" data-nav="mes-next">›</button>
+      <button class="btn-small" data-nav="mes-hoje">Hoje</button>
+    </div>
+    <div class="cal-grid">
+      ${["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => `<div class="cal-dow">${d}</div>`).join("")}
+      ${cells}
+    </div>
+    <p class="field-hint" style="margin-top:12px">Toque num dia para ver a semana dele.</p>`;
+}
+
+function renderProximos() {
+  const hoje = hojeStr();
+  const lista = visiveis().filter((e) => e.data >= hoje);
+  if (!lista.length) {
+    return `<div class="empty-state"><p>Nenhum compromisso pela frente</p><p>Toque em "+ Novo Compromisso" para marcar.</p></div>`;
+  }
+  let html = "";
+  let ultimo = "";
+  lista.forEach((e) => {
+    if (e.data !== ultimo) {
+      const d = parseYmd(e.data);
+      html += `<p class="obras-section-title" style="margin-top:18px">${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}${e.data === hoje ? " · Hoje" : ""}</p>`;
+      ultimo = e.data;
+    }
+    html += eventCard(e);
+  });
+  return html;
+}
+
+
+/* ---------------------- PAINEL DA VANESSA ---------------------- */
+// Semana em grade: um dia por linha, uma coluna para "Todos" e uma para cada pessoa.
+
+function renderPainel() {
+  const seg = inicioSemana(state.semanaRef);
+  const dom = addDays(seg, 6);
+  const todosEvs = ordenar(state.eventos);
+  const semana = todosEvs.filter((e) => e.data >= ymd(seg) && e.data <= ymd(dom));
+  const colunas = [{ chave: "__todos", nome: "Todos", cor: "#F3F3F1" }, ...MARCAVEIS];
+  const daColuna = (e, col) => col.chave === "__todos" ? ehTodos(e) : (!ehTodos(e) && e.participantes.includes(col.chave));
+
+  const resumo = MARCAVEIS.map((p) => {
+    const n = semana.filter((e) => e.participantes.includes(p.chave)).length;
+    return `<div class="pn-stat" style="--c:${p.cor}"><span class="pn-stat-n">${n}</span><span class="pn-stat-l">${p.nome}</span></div>`;
+  }).join("");
+
+  let linhas = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(seg, i);
+    const ds = ymd(d);
+    const doDiaTodos = semana.filter((e) => e.data === ds);
+    linhas += `<div class="pn-day ${ds === hojeStr() ? "today" : ""}">
+        <span class="day-name">${DIAS_CURTOS[d.getDay()]}</span>
+        <span class="day-date">${dataBonita(ds)}</span>
+        ${ds === hojeStr() ? `<span class="today-tag">Hoje</span>` : ""}
+      </div>`;
+    colunas.forEach((col) => {
+      const evs = doDiaTodos.filter((e) => daColuna(e, col));
+      linhas += `<div class="pn-cell ${evs.length ? "" : "vazio"}" data-l="${col.nome}" style="--c:${col.cor}">
+          ${evs.map((e) => `<button class="pn-ev" data-ev="${e.id}">
+              <span class="pn-ev-time">${e.inicio || "Dia todo"}${nomeTipo(e) ? " · " + nomeTipo(e) : ""}</span>
+              <span class="pn-ev-title">${esc(tituloDe(e))}</span>
+            </button>`).join("")}
+          <button class="pn-add" data-add="${ds}" data-para="${col.chave}" title="Marcar para ${col.nome}">+</button>
+        </div>`;
+    });
+  }
+
+  return `
+    <div class="pn-resumo">${resumo}<div class="pn-stat" style="--c:#B4B4AF"><span class="pn-stat-n">${semana.length}</span><span class="pn-stat-l">Total</span></div></div>
+    <div class="cal-header">
+      <button class="btn-small" data-nav="sem-prev">‹</button>
+      <span class="cal-title">${seg.getDate()} de ${MESES[seg.getMonth()]} a ${dom.getDate()} de ${MESES[dom.getMonth()]}</span>
+      <button class="btn-small" data-nav="sem-next">›</button>
+      <button class="btn-small" data-nav="sem-hoje">Hoje</button>
+    </div>
+    <div class="pn-grid">
+      <div class="pn-head"></div>
+      ${colunas.map((c) => `<div class="pn-head" style="color:${c.cor}">${c.nome}</div>`).join("")}
+      ${linhas}
+    </div>
+    <p class="field-hint" style="margin-top:12px">Toque no + da coluna para marcar direto para aquela pessoa. Você entra automaticamente em todos.</p>`;
+}
+
+/* ---------------------- CLIQUES NO CONTEÚDO ---------------------- */
+
+document.getElementById("content").addEventListener("click", (ev) => {
+  if (ev.target.closest("a")) return; // link do endereço abre o mapa
+  const t = ev.target.closest("[data-ev],[data-add],[data-nav],[data-filtro],[data-dia]");
+  if (!t) return;
+  if (t.dataset.ev) return abrirModal(state.eventos.find((e) => e.id === t.dataset.ev));
+  if (t.dataset.add) {
+    const para = t.dataset.para;
+    const pessoas = !para ? null : para === "__todos" ? MARCAVEIS.map((p) => p.chave) : [para];
+    return abrirModal(null, t.dataset.add, pessoas);
+  }
+  if (t.dataset.filtro !== undefined) { state.filtro = t.dataset.filtro; return render(); }
+  if (t.dataset.dia) {
+    state.semanaRef = parseYmd(t.dataset.dia);
+    state.tab = "semana";
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === "semana"));
+    return render();
+  }
+  const nav = t.dataset.nav;
+  if (nav === "sem-prev") state.semanaRef = addDays(state.semanaRef, -7);
+  if (nav === "sem-next") state.semanaRef = addDays(state.semanaRef, 7);
+  if (nav === "sem-hoje") state.semanaRef = new Date();
+  if (nav === "mes-prev") state.mesRef = new Date(state.mesRef.getFullYear(), state.mesRef.getMonth() - 1, 1);
+  if (nav === "mes-next") state.mesRef = new Date(state.mesRef.getFullYear(), state.mesRef.getMonth() + 1, 1);
+  if (nav === "mes-hoje") state.mesRef = new Date();
+  render();
+});
+
+document.getElementById("content").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && ev.target.matches(".ev-card")) ev.target.click();
+});
+
+/* ---------------------- MODAL ---------------------- */
+
+const $ = (id) => document.getElementById(id);
+
+function abrirModal(e, dataPadrao, pessoasPadrao) {
+  state.editingId = e ? e.id : null;
+  $("ev-modal-title").textContent = e ? "Editar Compromisso" : "Novo Compromisso";
+  $("e-titulo").value = e?.titulo || "";
+  $("e-data").value = e?.data || dataPadrao || hojeStr();
+  $("e-inicio").value = e?.inicio || "";
+  $("e-fim").value = e?.fim || "";
+  state.draftTipo = e?.tipo || "";
+  $("e-endereco").value = e?.endereco || e?.local || "";
+  $("e-obs").value = e?.obs || "";
+  // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
+  const inicial = e ? e.participantes : (pessoasPadrao || (PESSOA[state.me].sempre ? [] : [state.me]));
+  state.draftPessoas = new Set(inicial.filter((k) => PESSOA[k] && !PESSOA[k].sempre));
+  $("e-audit").textContent = e
+    ? [e.criadoPor && `Criado por ${e.criadoPor}`, e.atualizadoPor && `última edição: ${e.atualizadoPor}`].filter(Boolean).join(" · ")
+    : "";
+  $("delete-ev-btn").classList.toggle("hidden", !e);
+  renderChipsModal();
+  renderTiposModal();
+  $("ev-modal").classList.remove("hidden");
+}
+
+function renderChipsModal() {
+  const todos = MARCAVEIS.every((p) => state.draftPessoas.has(p.chave));
+  let html = `<button type="button" class="chip ${todos ? "on" : ""}" data-p="__todos" style="--c:#F3F3F1">Todos</button>`;
+  html += MARCAVEIS.map((p) =>
+    `<button type="button" class="chip ${state.draftPessoas.has(p.chave) ? "on" : ""}" data-p="${p.chave}" style="--c:${p.cor}">${p.nome}</button>`).join("");
+  const v = PESSOA.vanessa;
+  html += `<span class="chip on locked" style="--c:${v.cor}" title="A Vanessa está em todos os compromissos">🔒 ${v.nome}</span>`;
+  $("e-pessoas").innerHTML = html;
+
+  const hint = $("e-pessoas-hint");
+  if (!state.draftPessoas.size) {
+    hint.textContent = "Marque pelo menos uma pessoa (ou Todos).";
+    hint.className = "field-hint warn";
+  } else if (!PESSOA[state.me].sempre && !state.draftPessoas.has(state.me)) {
+    hint.textContent = "Você não está marcado: depois de salvar, esse compromisso some da sua agenda.";
+    hint.className = "field-hint warn";
+  } else {
+    hint.textContent = "Só as pessoas marcadas (e a Vanessa) vão ver esse compromisso.";
+    hint.className = "field-hint";
+  }
+}
+
+$("e-pessoas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-p]");
+  if (!b) return;
+  const k = b.dataset.p;
+  if (k === "__todos") {
+    const todos = MARCAVEIS.every((p) => state.draftPessoas.has(p.chave));
+    state.draftPessoas = todos ? new Set() : new Set(MARCAVEIS.map((p) => p.chave));
+  } else if (state.draftPessoas.has(k)) state.draftPessoas.delete(k);
+  else state.draftPessoas.add(k);
+  renderChipsModal();
+});
+
+function renderTiposModal() {
+  $("e-tipos").innerHTML = TIPOS.map((t) =>
+    `<button type="button" class="chip ${state.draftTipo === t.id ? "on" : ""}" data-tipo="${t.id}" style="--c:#F3F3F1">${t.nome}</button>`).join("");
+  const externa = !!TIPO[state.draftTipo]?.endereco;
+  $("e-endereco-wrap").classList.toggle("hidden", !externa);
+}
+
+$("e-tipos").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-tipo]");
+  if (!b) return;
+  state.draftTipo = b.dataset.tipo;
+  renderTiposModal();
+  if (TIPO[state.draftTipo].endereco) $("e-endereco").focus();
+});
+
+function fecharModal() { $("ev-modal").classList.add("hidden"); }
+$("close-ev-btn").addEventListener("click", fecharModal);
+$("ev-modal").addEventListener("click", (ev) => { if (ev.target.id === "ev-modal") fecharModal(); });
+$("new-btn").addEventListener("click", () => abrirModal(null));
+
+$("save-ev-btn").addEventListener("click", async () => {
+  const titulo = $("e-titulo").value.trim();
+  const data = $("e-data").value;
+  const tipo = state.draftTipo;
+  const endereco = $("e-endereco").value.trim();
+  if (!tipo) return alert("Escolha o tipo de compromisso.");
+  if (TIPO[tipo].endereco && !endereco) return alert("Coloque o endereço da reunião externa.");
+  if (!data) return alert("Escolha a data.");
+  if (!state.draftPessoas.size) return alert("Marque pelo menos uma pessoa (ou Todos).");
+  const inicio = $("e-inicio").value;
+  const fim = $("e-fim").value;
+  if (inicio && fim && fim < inicio) return alert("O horário de fim está antes do início.");
+
+  const participantes = [...state.draftPessoas, "vanessa"]; // Vanessa sempre junto
+  const dados = { tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", local: "", obs: $("e-obs").value.trim(), participantes };
+  const btn = $("save-ev-btn");
+  btn.disabled = true;
+  try {
+    await store.save(state.editingId, dados);
+    fecharModal();
+  } catch (err) {
+    console.error(err);
+    alert("Não foi possível salvar: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("delete-ev-btn").addEventListener("click", async () => {
+  if (!state.editingId) return;
+  if (!confirm("Excluir este compromisso para todos que estão marcados?")) return;
+  try {
+    await store.remove(state.editingId);
+    fecharModal();
+  } catch (err) {
+    alert("Não foi possível excluir: " + err.message);
+  }
+});
+
+/* ---------------------- SINCRONIZAR COM IPHONE (calendário assinado) ---------------------- */
+
+function codigoAleatorio() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function linkCalendario() {
+  const projeto = DEMO ? "seu-projeto" : firebaseConfig.projectId;
+  const base = `webcal://southamerica-east1-${projeto}.cloudfunctions.net/ical`;
+  return `${base}?u=${encodeURIComponent(state.uid || "demo")}&t=${state.icalToken || "exemplo"}`;
+}
+
+async function garantirCodigo(novo) {
+  if (DEMO) return;
+  if (state.icalToken && !novo) return;
+  const codigo = codigoAleatorio();
+  await db.collection("membros").doc(state.uid).update({ icalToken: codigo });
+  state.icalToken = codigo;
+}
+
+async function abrirSync(novo = false) {
+  $("sync-modal").classList.remove("hidden");
+  $("sync-status").className = "field-hint";
+  $("sync-status").textContent = DEMO ? "Na prévia o link é só um exemplo." : "Preparando seu link…";
+  try {
+    await garantirCodigo(novo);
+    $("sync-link").value = linkCalendario();
+    if (!DEMO) $("sync-status").textContent = novo ? "Link novo criado. O antigo parou de funcionar." : "";
+  } catch (err) {
+    console.error(err);
+    $("sync-status").className = "field-hint warn";
+    $("sync-status").textContent = "Não foi possível criar o link: " + err.message;
+  }
+}
+
+$("sync-btn").addEventListener("click", () => abrirSync(false));
+$("close-sync-btn").addEventListener("click", () => $("sync-modal").classList.add("hidden"));
+$("sync-modal").addEventListener("click", (ev) => { if (ev.target.id === "sync-modal") $("sync-modal").classList.add("hidden"); });
+$("new-sync-btn").addEventListener("click", () => {
+  if (confirm("Gerar um link novo? O iPhone que usa o link antigo vai parar de atualizar até você colar o novo.")) abrirSync(true);
+});
+$("copy-sync-btn").addEventListener("click", async () => {
+  const campo = $("sync-link");
+  try {
+    await navigator.clipboard.writeText(campo.value);
+  } catch (e) {
+    campo.select();
+    document.execCommand && document.execCommand("copy");
+  }
+  $("sync-status").className = "field-hint ok";
+  $("sync-status").textContent = "Link copiado! Agora siga o passo 2 no iPhone.";
+});

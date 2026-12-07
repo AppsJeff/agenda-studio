@@ -1,0 +1,85 @@
+AGENDA STUDIO — MOUSIK
+======================
+
+Agenda de compromissos da equipe (Jeferson, John, Umberto e Vanessa).
+App separado: repositório e projeto Firebase PRÓPRIOS (não usar os do app de produção).
+
+- Login: tela "Quem está usando?" → toca no nome → digita a senha.
+  "Trocar usuário" (no menu) sai da conta e volta para os nomes.
+- Cada pessoa só vê os compromissos em que foi marcada (garantido pelo Firebase).
+- A Vanessa entra automaticamente em todos e tem a aba "Painel da Vanessa".
+- Tipos: Reunião Externa (pede endereço), Reunião Studio, Produção, Voz, Comitê Mousik.
+- Editar: toque no compromisso (ou em "✎ Editar").
+- iPhone/iCloud AUTOMÁTICO: no menu, "🍎 Sincronizar com iPhone" mostra o link
+  de cada pessoa. Colado uma vez no iPhone, os compromissos aparecem e se
+  atualizam sozinhos no app Calendário (só de ida: marcar/editar é pelo app).
+
+Arquivos:
+- index.html, style.css, app.js → o app
+- firebase-config.js → chaves do Firebase + e-mail de cada pessoa (PRECISA EDITAR)
+- firestore.rules    → regras de segurança
+- functions/         → função que gera o calendário do iPhone (vai pro Firebase)
+- firebase.json, .firebaserc → configuração para publicar a função
+- manifest.json      → permite instalar no celular
+
+PASSO A PASSO
+-------------
+1. FIREBASE — criar o projeto (console.firebase.google.com)
+   a) "Adicionar projeto" → nome: agenda-studio → pode desligar o Analytics → Criar.
+   b) Na página do projeto, clique no ícone </> (Web) → apelido "agenda" → Registrar.
+      Copie os valores (apiKey, authDomain...) para o firebase-config.js.
+   c) Menu Criação → Firestore Database → Criar banco de dados →
+      local: southamerica-east1 (São Paulo) → modo produção.
+   d) Firestore → aba "Regras" → apague tudo, cole o firestore.rules → Publicar.
+      (O passo 5 também publica as regras automaticamente.)
+
+2. CADASTRAR CADA PESSOA (login e senha)
+   a) Menu Criação → Authentication → Vamos começar → "E-mail/senha" → Ativar → Salvar.
+   b) Aba "Users" → "Adicionar usuário" → e-mail e senha da pessoa → Adicionar.
+      Repita para Jeferson, John, Umberto e Vanessa (senha com 6 caracteres ou mais).
+   c) Na lista de usuários, copie o "UID do usuário" de cada um (código comprido).
+   d) Firestore Database → aba "Dados" → "Iniciar coleção" → ID da coleção: membros
+      Para cada pessoa, um documento:
+        ID do documento: cole o UID da pessoa
+        Campo: chave   Tipo: string   Valor: jeferson | john | umberto | vanessa
+      (minúsculo, sem acento). Para os próximos: "Adicionar documento" dentro de membros.
+   e) No firebase-config.js, preencha EMAILS com o e-mail de cada um.
+   Dica: cadastre com uma senha provisória (ex: mousik2026). Depois cada pessoa,
+   na tela de login, toca em "Esqueci / criar minha senha" e recebe um e-mail
+   para criar a própria senha. Serve também para quem esquecer a senha.
+   (Opcional: Authentication → Templates → editar o e-mail de redefinição.)
+
+3. GITHUB
+   a) Crie um repositório novo (ex: agenda-studio), público.
+   b) "Add file" → "Upload files" → arraste todos os arquivos → Commit.
+   c) Settings → Pages → Branch "main" / (root) → Save. Em ~1 min o link aparece.
+
+4. LIBERAR O LINK NO FIREBASE
+   Authentication → Settings → Domínios autorizados → Adicionar domínio →
+   appsjeff.github.io (e o seu domínio próprio, se usar um).
+
+5. SINCRONIZAÇÃO AUTOMÁTICA COM IPHONE (feito uma vez, no computador)
+   a) Plano Blaze: no Firebase, canto inferior esquerdo "Spark" → "Fazer upgrade" →
+      Blaze → cadastre o cartão. Para 4 pessoas o uso fica dentro da cota grátis.
+   b) Alerta de gastos: no mesmo fluxo (ou em console.cloud.google.com → Faturamento →
+      Orçamentos e alertas) crie um orçamento de R$ 5 com aviso por e-mail.
+   c) Instale o Node.js (versão LTS) em nodejs.org.
+   d) Abra o Terminal (Mac) ou Prompt de Comando (Windows) e rode:
+        npm install -g firebase-tools
+        firebase login            (abre o navegador: entre com sua conta Google)
+   e) Abra o arquivo .firebaserc e troque COLE_AQUI_O_ID_DO_PROJETO pelo
+      projectId (o mesmo do firebase-config.js, ex: agenda-studio).
+      Obs.: no Mac, arquivos que começam com ponto ficam ocultos no Finder —
+      aperte Cmd + Shift + . para mostrar.
+   f) No Terminal, entre na pasta da agenda e publique:
+        cd caminho/da/pasta/agenda-studio
+        cd functions
+        npm install
+        cd ..
+        firebase deploy --only functions,firestore:rules
+      Se perguntar sobre "cleanup policy" / limpeza de imagens, responda Y e 1 (dias).
+      No fim aparece "Deploy complete!".
+   g) Cada pessoa entra na agenda → "🍎 Sincronizar com iPhone" → Copiar →
+      segue os passos que aparecem na tela (Ajustes do iPhone).
+
+6. Mande o link para a equipe. No iPhone: Safari → Compartilhar → "Adicionar à Tela de Início".

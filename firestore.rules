@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Usuário logado E cadastrado na coleção "membros"
+    function cadastrado() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/membros/$(request.auth.uid));
+    }
+    // Chave da pessoa logada: jeferson, john, umberto ou vanessa
+    function minhaChave() {
+      return get(/databases/$(database)/documents/membros/$(request.auth.uid)).data.chave;
+    }
+
+    // Cadastro das pessoas (crie pelo console do Firebase).
+    // Pelo app, cada um só lê o próprio cadastro e só pode trocar o
+    // código do link do iPhone (icalToken). A "chave" nunca muda pelo app.
+    match /membros/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['icalToken'])
+        && request.resource.data.icalToken is string
+        && request.resource.data.icalToken.size() >= 32;
+      allow create, delete: if false;
+    }
+
+    // Compromissos: só quem está marcado consegue ver, editar ou excluir.
+    // A Vanessa precisa estar em TODOS os compromissos.
+    match /compromissos/{id} {
+      allow read, delete: if cadastrado() && minhaChave() in resource.data.participantes;
+      allow create: if cadastrado()
+        && request.resource.data.tipo is string
+        && request.resource.data.data is string
+        && 'vanessa' in request.resource.data.participantes;
+      allow update: if cadastrado()
+        && minhaChave() in resource.data.participantes
+        && request.resource.data.tipo is string
+        && 'vanessa' in request.resource.data.participantes;
+    }
+
+    // Qualquer outra coleção fica bloqueada
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

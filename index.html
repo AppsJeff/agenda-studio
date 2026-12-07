@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Agenda Studio</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0A0A0A" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ===================== TELA DE LOGIN ===================== -->
+  <div id="login-screen" class="login-screen hidden">
+    <div class="login-box">
+      <div class="logo">M<span class="logo-o"></span>usik</div>
+      <p class="login-subtitle">Agenda Studio</p>
+
+      <div id="login-step-quem">
+        <p class="login-ask">Quem está usando?</p>
+        <div id="login-people" class="login-people"></div>
+      </div>
+
+      <form id="login-step-senha" class="login-step hidden" autocomplete="on">
+        <div id="login-chosen" class="login-chosen"></div>
+        <input id="login-email" type="email" placeholder="E-mail" autocomplete="username" />
+        <input id="login-password" type="password" placeholder="Senha" autocomplete="current-password" />
+        <button id="login-btn" type="submit" class="btn-primary">Entrar</button>
+        <button id="reset-btn" type="button" class="link-btn">Esqueci / criar minha senha</button>
+        <button id="login-back" type="button" class="btn-ghost">‹ Escolher outra pessoa</button>
+      </form>
+      <p id="login-error" class="login-error"></p>
+
+    </div>
+  </div>
+
+  <!-- ===================== APP ===================== -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div>
+        <div class="logo">M<span class="logo-o"></span>usik</div>
+        <p class="sidebar-subtitle">Agenda Studio</p>
+        <nav id="nav" class="nav">
+          <button class="nav-item hidden" data-tab="painel" id="nav-painel">Painel da Vanessa</button>
+          <button class="nav-item active" data-tab="semana">Semana</button>
+          <button class="nav-item" data-tab="mes">Mês</button>
+          <button class="nav-item" data-tab="proximos">Próximos</button>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div class="role-box">
+          <p class="label-muted">Logado como</p>
+          <p id="me-label">—</p>
+        </div>
+        <button id="sync-btn" class="btn-ghost">🍎 Sincronizar com iPhone</button>
+        <button id="switch-btn" class="btn-ghost">⇄ Trocar usuário</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="main-header">
+        <div>
+          <p class="label-muted" id="tab-eyebrow">Semana</p>
+          <h1 id="tab-title">Compromissos da semana</h1>
+        </div>
+        <button id="new-btn" class="btn-primary">+ Novo Compromisso</button>
+      </header>
+      <p id="demo-banner" class="demo-banner hidden">Modo demonstração — os dados não são salvos. Toque em "Trocar usuário" para entrar como outra pessoa (na prévia não pede senha).</p>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <!-- ===================== MODAL: COMPROMISSO ===================== -->
+  <div id="ev-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <p id="ev-modal-title">Novo Compromisso</p>
+        <button id="close-ev-btn" class="btn-icon">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="field-label">Tipo de compromisso</label>
+        <div id="e-tipos" class="chip-row"></div>
+
+        <div id="e-endereco-wrap" class="hidden">
+          <label class="field-label" style="margin-top:8px">Endereço da reunião</label>
+          <input id="e-endereco" type="text" placeholder="Rua, número, bairro" />
+        </div>
+
+        <label class="field-label" style="margin-top:8px">Assunto <span class="opt">(opcional)</span></label>
+        <input id="e-titulo" type="text" placeholder="Ex: Reunião com a gravadora" />
+
+        <label class="field-label">Data</label>
+        <input id="e-data" type="date" />
+
+        <div class="field-grid">
+          <div>
+            <label class="field-label">Início</label>
+            <input id="e-inicio" type="time" />
+          </div>
+          <div>
+            <label class="field-label">Fim</label>
+            <input id="e-fim" type="time" />
+          </div>
+        </div>
+
+        <label class="field-label" style="margin-top:8px">Quem vai</label>
+        <div id="e-pessoas" class="chip-row"></div>
+        <p id="e-pessoas-hint" class="field-hint"></p>
+
+        <label class="field-label" style="margin-top:8px">Observações</label>
+        <textarea id="e-obs" rows="3" placeholder="Opcional"></textarea>
+
+        <p id="e-audit" class="audit-line"></p>
+      </div>
+
+      <button id="save-ev-btn" class="btn-primary btn-full">Salvar compromisso</button>
+      <button id="delete-ev-btn" class="btn-ghost btn-full danger-ghost hidden" style="margin-top:8px">Excluir compromisso</button>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: SINCRONIZAR COM IPHONE ===================== -->
+  <div id="sync-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <p>🍎 Sincronizar com iPhone (iCloud)</p>
+        <button id="close-sync-btn" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="sync-text">Seus compromissos aparecem sozinhos no app Calendário do iPhone e se atualizam automaticamente. Faça isso uma vez só, no seu iPhone:</p>
+
+        <label class="field-label">1. Copie seu link (é só seu, não compartilhe)</label>
+        <div class="sync-link-row">
+          <input id="sync-link" type="text" readonly />
+          <button id="copy-sync-btn" type="button" class="btn-small">Copiar</button>
+        </div>
+        <p id="sync-status" class="field-hint"></p>
+
+        <label class="field-label" style="margin-top:6px">2. No iPhone</label>
+        <ol class="sync-steps">
+          <li>Abra <b>Ajustes</b> → <b>Apps</b> → <b>Calendário</b> → <b>Contas de Calendário</b></li>
+          <li>Toque em <b>Adicionar Conta</b> → <b>Outra</b> → <b>Adicionar Calendário Assinado</b></li>
+          <li>Cole o link em <b>Servidor</b> → <b>Seguinte</b></li>
+          <li>Em <b>Conta</b>, escolha <b>iCloud</b> (assim aparece também no Mac e no iPad) → <b>Salvar</b></li>
+        </ol>
+        <p class="field-hint">Em iPhones mais antigos o caminho é Ajustes → Calendário → Contas. O iPhone confere a agenda sozinho, em geral a cada 15 a 60 minutos.</p>
+
+        <button id="new-sync-btn" type="button" class="btn-ghost" style="margin-top:10px">Gerar link novo (desativa o antigo)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase (SDK compat, sem necessidade de build) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
