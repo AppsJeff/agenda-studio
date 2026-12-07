@@ -2,20 +2,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Usuário logado E cadastrado na coleção "membros"
+    // Usuário logado E cadastrado na coleção "membro"
     function cadastrado() {
       return request.auth != null &&
-        exists(/databases/$(database)/documents/membros/$(request.auth.uid));
+        exists(/databases/$(database)/documents/membro/$(request.auth.uid));
     }
     // Chave da pessoa logada: jeferson, john, umberto ou vanessa
     function minhaChave() {
-      return get(/databases/$(database)/documents/membros/$(request.auth.uid)).data.chave;
+      return get(/databases/$(database)/documents/membro/$(request.auth.uid)).data.chave;
     }
 
     // Cadastro das pessoas (crie pelo console do Firebase).
     // Pelo app, cada um só lê o próprio cadastro e só pode trocar o
     // código do link do iPhone (icalToken). A "chave" nunca muda pelo app.
-    match /membros/{uid} {
+    match /membro/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['icalToken'])

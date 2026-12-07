@@ -96,7 +96,7 @@ exports.ical = onRequest({ region: "southamerica-east1", maxInstances: 2 }, asyn
     const codigo = String(req.query.t || "");
     if (!uid || !codigo || uid.includes("/")) return res.status(404).send("Link inválido.");
 
-    const membro = await db.collection("membros").doc(uid).get();
+    const membro = await db.collection("membro").doc(uid).get();
     if (!membro.exists || !mesmoCodigo(membro.data().icalToken, codigo)) {
       return res.status(404).send("Link inválido ou desativado.");
     }

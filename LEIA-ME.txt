@@ -38,11 +38,11 @@ PASSO A PASSO
    b) Aba "Users" → "Adicionar usuário" → e-mail e senha da pessoa → Adicionar.
       Repita para Jeferson, John, Umberto e Vanessa (senha com 6 caracteres ou mais).
    c) Na lista de usuários, copie o "UID do usuário" de cada um (código comprido).
-   d) Firestore Database → aba "Dados" → "Iniciar coleção" → ID da coleção: membros
+   d) Firestore Database → aba "Dados" → "Iniciar coleção" → ID da coleção: membro
       Para cada pessoa, um documento:
         ID do documento: cole o UID da pessoa
         Campo: chave   Tipo: string   Valor: jeferson | john | umberto | vanessa
-      (minúsculo, sem acento). Para os próximos: "Adicionar documento" dentro de membros.
+      (minúsculo, sem acento). Para os próximos: "Adicionar documento" dentro de membro.
    e) No firebase-config.js, preencha EMAILS com o e-mail de cada um.
    Dica: cadastre com uma senha provisória (ex: mousik2026). Depois cada pessoa,
    na tela de login, toca em "Esqueci / criar minha senha" e recebe um e-mail

@@ -233,10 +233,10 @@ if (DEMO) {
 
   auth.onAuthStateChanged(async (user) => {
     if (!user) return mostrarQuem();
-    const doc = await db.collection("membros").doc(user.uid).get().catch(() => null);
+    const doc = await db.collection("membro").doc(user.uid).get().catch(() => null);
     const chave = doc && doc.exists ? doc.data().chave : null;
     if (!chave || !PESSOA[chave]) {
-      erroPendente = "Esse usuário ainda não foi cadastrado na agenda (coleção membros).";
+      erroPendente = "Esse usuário ainda não foi cadastrado na agenda (coleção membro).";
       await auth.signOut();
       return;
     }
@@ -619,7 +619,7 @@ async function garantirCodigo(novo) {
   if (DEMO) return;
   if (state.icalToken && !novo) return;
   const codigo = codigoAleatorio();
-  await db.collection("membros").doc(state.uid).update({ icalToken: codigo });
+  await db.collection("membro").doc(state.uid).update({ icalToken: codigo });
   state.icalToken = codigo;
 }
 
