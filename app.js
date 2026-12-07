@@ -22,6 +22,16 @@ const TIPOS = [
   { id: "voz",      nome: "Voz" },
   { id: "comite",   nome: "Comitê Mousik" },
 ];
+// Situação do compromisso (obrigatória)
+const STATUS = [
+  { id: "confirmado",  nome: "Confirmado" },
+  { id: "a_confirmar", nome: "A confirmar" },
+];
+const statusDe = (e) => (e.status === "confirmado" ? "confirmado" : "a_confirmar");
+const statusTag = (e) => statusDe(e) === "confirmado"
+  ? `<span class="st st-ok">✓ Confirmado</span>`
+  : `<span class="st st-pend">◷ A confirmar</span>`;
+
 const TIPO = Object.fromEntries(TIPOS.map((t) => [t.id, t]));
 const nomeTipo = (e) => TIPO[e.tipo]?.nome || "";
 const tituloDe = (e) => e.titulo || nomeTipo(e) || "Compromisso";
@@ -49,6 +59,7 @@ let state = {
   semanaRef: new Date(),
   mesRef: new Date(),
   filtro: "",          // chave de pessoa ou ""
+  filtroStatus: "",    // "", "confirmado" ou "a_confirmar"
   editingId: null,
   draftPessoas: new Set(),
 };
@@ -68,7 +79,8 @@ function ordenar(lista) {
   return [...lista].sort((a, b) => (a.data + (a.inicio || "99")).localeCompare(b.data + (b.inicio || "99")));
 }
 function visiveis() {
-  const lista = state.filtro ? state.eventos.filter((e) => e.participantes.includes(state.filtro)) : state.eventos;
+  let lista = state.filtro ? state.eventos.filter((e) => e.participantes.includes(state.filtro)) : state.eventos;
+  if (state.filtroStatus) lista = lista.filter((e) => statusDe(e) === state.filtroStatus);
   return ordenar(lista);
 }
 function doDia(dataStr) { return visiveis().filter((e) => e.data === dataStr); }
@@ -82,11 +94,11 @@ if (DEMO) {
   // Dados de exemplo, só em memória
   const seg = inicioSemana(new Date());
   let demoData = [
-    { id: "d1", tipo: "comite", titulo: "Pauta da semana", data: ymd(seg), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "john", "umberto", "vanessa"] },
-    { id: "d2", tipo: "voz", titulo: "Guga Nandes", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
-    { id: "d3", tipo: "producao", titulo: "Mix do single", data: ymd(addDays(seg, 2)), inicio: "15:00", fim: "", obs: "", participantes: ["john", "vanessa"] },
-    { id: "d4", tipo: "studio", titulo: "Visita do cliente", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
-    { id: "d5", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
+    { id: "d1", status: "confirmado", tipo: "comite", titulo: "Pauta da semana", data: ymd(seg), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "john", "umberto", "vanessa"] },
+    { id: "d2", status: "confirmado", tipo: "voz", titulo: "Guga Nandes", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
+    { id: "d3", status: "a_confirmar", tipo: "producao", titulo: "Mix do single", data: ymd(addDays(seg, 2)), inicio: "15:00", fim: "", obs: "", participantes: ["john", "vanessa"] },
+    { id: "d4", status: "a_confirmar", tipo: "studio", titulo: "Visita do cliente", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
+    { id: "d5", status: "confirmado", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
   ];
   let ouvinte = null;
   const emitir = () => ouvinte && ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
@@ -298,6 +310,11 @@ function renderFiltro() {
   return `<div class="filter-bar chip-row">
     <button class="chip ${state.filtro === "" ? "on" : ""}" data-filtro="" style="--c:#F3F3F1">Todos</button>
     ${opcoes}
+  </div>
+  <div class="filter-bar chip-row status-filter">
+    <button class="chip ${state.filtroStatus === "" ? "on" : ""}" data-fstatus="" style="--c:#F3F3F1">Todas as situações</button>
+    <button class="chip ${state.filtroStatus === "confirmado" ? "on" : ""}" data-fstatus="confirmado" style="--c:#F3F3F1">✓ Confirmados</button>
+    <button class="chip ${state.filtroStatus === "a_confirmar" ? "on" : ""}" data-fstatus="a_confirmar" style="--c:#B4B4AF">◷ A confirmar</button>
   </div>`;
 }
 
@@ -318,10 +335,10 @@ function eventCard(e, mostrarData = false) {
   const meu = e.participantes.includes(state.me) && !PESSOA[state.me].sempre;
   const end = e.endereco || e.local;
   return `
-    <div class="ev-card ${meu ? "mine" : ""}" data-ev="${e.id}" role="button" tabindex="0">
+    <div class="ev-card ${meu ? "mine" : ""} ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" role="button" tabindex="0">
       <div class="ev-time">${mostrarData ? `<span class="ev-date">${dataBonita(e.data)}</span>` : ""}${horario(e)}</div>
       <div class="ev-main">
-        ${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}
+        <div class="tags">${statusTag(e)}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
         <p class="task-title">${esc(tituloDe(e))}</p>
         ${end ? `<a class="ev-end" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
         ${e.obs ? `<p class="task-obs">${esc(e.obs)}</p>` : ""}
@@ -379,7 +396,7 @@ function renderMes() {
         <div class="cal-day-num">${dia}</div>
         ${evs.slice(0, 3).map((e) => {
           const cor = ehTodos(e) ? "#FFFFFF" : (PESSOA[e.participantes.find((k) => !PESSOA[k]?.sempre)]?.cor || "#6E6E6A");
-          return `<button class="cal-event" data-ev="${e.id}" style="color:${cor}">${e.inicio ? e.inicio + " " : ""}${esc(tituloDe(e))}</button>`;
+          return `<button class="cal-event ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" style="color:${cor}">${statusDe(e) === "a_confirmar" ? "◷ " : ""}${e.inicio ? e.inicio + " " : ""}${esc(tituloDe(e))}</button>`;
         }).join("")}
         ${evs.length > 3 ? `<span class="cal-more">+${evs.length - 3}</span>` : ""}
       </div>`;
@@ -447,9 +464,10 @@ function renderPainel() {
     colunas.forEach((col) => {
       const evs = doDiaTodos.filter((e) => daColuna(e, col));
       linhas += `<div class="pn-cell ${evs.length ? "" : "vazio"}" data-l="${col.nome}" style="--c:${col.cor}">
-          ${evs.map((e) => `<button class="pn-ev" data-ev="${e.id}">
+          ${evs.map((e) => `<button class="pn-ev ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}">
               <span class="pn-ev-time">${e.inicio || "Dia todo"}${nomeTipo(e) ? " · " + nomeTipo(e) : ""}</span>
               <span class="pn-ev-title">${esc(tituloDe(e))}</span>
+              <span class="pn-ev-st">${statusDe(e) === "confirmado" ? "✓ Confirmado" : "◷ A confirmar"}</span>
             </button>`).join("")}
           <button class="pn-add" data-add="${ds}" data-para="${col.chave}" title="Marcar para ${col.nome}">+</button>
         </div>`;
@@ -457,7 +475,7 @@ function renderPainel() {
   }
 
   return `
-    <div class="pn-resumo">${resumo}<div class="pn-stat" style="--c:#B4B4AF"><span class="pn-stat-n">${semana.length}</span><span class="pn-stat-l">Total</span></div></div>
+    <div class="pn-resumo">${resumo}<div class="pn-stat" style="--c:#B4B4AF"><span class="pn-stat-n">${semana.length}</span><span class="pn-stat-l">Total</span></div><div class="pn-stat pn-stat-pend" style="--c:#B4B4AF"><span class="pn-stat-n">${semana.filter((e) => statusDe(e) === "a_confirmar").length}</span><span class="pn-stat-l">◷ A confirmar</span></div></div>
     <div class="cal-header">
       <button class="btn-small" data-nav="sem-prev">‹</button>
       <span class="cal-title">${seg.getDate()} de ${MESES[seg.getMonth()]} a ${dom.getDate()} de ${MESES[dom.getMonth()]}</span>
@@ -476,7 +494,7 @@ function renderPainel() {
 
 document.getElementById("content").addEventListener("click", (ev) => {
   if (ev.target.closest("a")) return; // link do endereço abre o mapa
-  const t = ev.target.closest("[data-ev],[data-add],[data-nav],[data-filtro],[data-dia]");
+  const t = ev.target.closest("[data-ev],[data-add],[data-nav],[data-filtro],[data-fstatus],[data-dia]");
   if (!t) return;
   if (t.dataset.ev) return abrirModal(state.eventos.find((e) => e.id === t.dataset.ev));
   if (t.dataset.add) {
@@ -485,6 +503,7 @@ document.getElementById("content").addEventListener("click", (ev) => {
     return abrirModal(null, t.dataset.add, pessoas);
   }
   if (t.dataset.filtro !== undefined) { state.filtro = t.dataset.filtro; return render(); }
+  if (t.dataset.fstatus !== undefined) { state.filtroStatus = t.dataset.fstatus; return render(); }
   if (t.dataset.dia) {
     state.semanaRef = parseYmd(t.dataset.dia);
     state.tab = "semana";
@@ -517,6 +536,7 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   $("e-inicio").value = e?.inicio || "";
   $("e-fim").value = e?.fim || "";
   state.draftTipo = e?.tipo || "";
+  state.draftStatus = e?.status || "";
   $("e-endereco").value = e?.endereco || e?.local || "";
   $("e-obs").value = e?.obs || "";
   // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
@@ -528,6 +548,7 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   $("delete-ev-btn").classList.toggle("hidden", !e);
   renderChipsModal();
   renderTiposModal();
+  renderStatusModal();
   $("ev-modal").classList.remove("hidden");
 }
 
@@ -565,6 +586,18 @@ $("e-pessoas").addEventListener("click", (ev) => {
   renderChipsModal();
 });
 
+function renderStatusModal() {
+  $("e-status").innerHTML = STATUS.map((st) =>
+    `<button type="button" class="chip st-chip st-chip-${st.id} ${state.draftStatus === st.id ? "on" : ""}" data-status="${st.id}" style="--c:${st.id === "confirmado" ? "#F3F3F1" : "#B4B4AF"}">${st.id === "confirmado" ? "✓ " : "◷ "}${st.nome}</button>`).join("");
+}
+
+$("e-status").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-status]");
+  if (!b) return;
+  state.draftStatus = b.dataset.status;
+  renderStatusModal();
+});
+
 function renderTiposModal() {
   $("e-tipos").innerHTML = TIPOS.map((t) =>
     `<button type="button" class="chip ${state.draftTipo === t.id ? "on" : ""}" data-tipo="${t.id}" style="--c:#F3F3F1">${t.nome}</button>`).join("");
@@ -590,6 +623,8 @@ $("save-ev-btn").addEventListener("click", async () => {
   const data = $("e-data").value;
   const tipo = state.draftTipo;
   const endereco = $("e-endereco").value.trim();
+  const status = state.draftStatus;
+  if (!status) return alert("Escolha se o compromisso está Confirmado ou A confirmar.");
   if (!tipo) return alert("Escolha o tipo de compromisso.");
   if (TIPO[tipo].endereco && !endereco) return alert("Coloque o endereço da reunião externa.");
   if (!data) return alert("Escolha a data.");
@@ -599,7 +634,7 @@ $("save-ev-btn").addEventListener("click", async () => {
   if (inicio && fim && fim < inicio) return alert("O horário de fim está antes do início.");
 
   const participantes = [...state.draftPessoas, "vanessa"]; // Vanessa sempre junto
-  const dados = { tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", local: "", obs: $("e-obs").value.trim(), participantes };
+  const dados = { status, tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", local: "", obs: $("e-obs").value.trim(), participantes };
   const btn = $("save-ev-btn");
   btn.disabled = true;
   try {

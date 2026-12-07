@@ -892,3 +892,25 @@ body {
 }
 .pass-eye:hover, .pass-eye:focus-visible { color: var(--text); border-color: var(--muted); outline: none; }
 #login-email[readonly] { color: var(--muted); background: transparent; }
+
+/* ---------- Confirmado / A confirmar ---------- */
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.tags .tipo-tag { margin-bottom: 0; }
+.st {
+  display: inline-block; font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  padding: 3px 7px; border-radius: 4px; white-space: nowrap;
+}
+.st-ok { background: var(--text); color: var(--bg); }
+.st-pend { border: 1px dashed var(--muted); color: var(--muted); }
+.ev-card.pendente { border-style: dashed; }
+.ev-card.pendente .task-title { color: var(--muted); }
+.cal-event.pendente { opacity: 0.7; font-style: italic; }
+.pn-ev.pendente { border-style: dashed; opacity: 0.85; }
+.pn-ev-st { font-size: 9px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-top: 2px; }
+.pn-resumo { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.status-row .chip { text-transform: none; letter-spacing: 0.02em; font-size: 13px; padding: 9px 14px; }
+.status-filter { margin-top: -8px; }
+@media (max-width: 860px) {
+  .pn-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pn-stat-pend { grid-column: span 2; }
+}

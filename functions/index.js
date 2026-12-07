@@ -60,9 +60,11 @@ function diaSeguinte(data) {
 
 function evento(id, e, agora) {
   const tipo = TIPOS[e.tipo] || "";
-  const titulo = e.titulo ? (tipo ? `${tipo} — ${e.titulo}` : e.titulo) : (tipo || "Compromisso");
+  const confirmado = e.status === "confirmado";
+  const base = e.titulo ? (tipo ? `${tipo} — ${e.titulo}` : e.titulo) : (tipo || "Compromisso");
+  const titulo = confirmado ? base : `(A confirmar) ${base}`;
   const quem = (e.participantes || []).map((k) => NOMES[k]).filter(Boolean).join(", ");
-  const desc = [tipo && `Tipo: ${tipo}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
+  const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
 
   const linhas = ["BEGIN:VEVENT", `UID:${id}@mousik-agenda`, `DTSTAMP:${agora}`];
   if (e.inicio) {
@@ -75,7 +77,7 @@ function evento(id, e, agora) {
   } else {
     linhas.push(`DTSTART;VALUE=DATE:${e.data.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${diaSeguinte(e.data)}`);
   }
-  linhas.push(`SUMMARY:${esc(titulo)}`, `DESCRIPTION:${esc(desc)}`);
+  linhas.push(`SUMMARY:${esc(titulo)}`, `DESCRIPTION:${esc(desc)}`, `STATUS:${confirmado ? "CONFIRMED" : "TENTATIVE"}`);
   if (e.endereco) linhas.push(`LOCATION:${esc(e.endereco)}`);
   if (e.inicio) {
     linhas.push("BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${esc(titulo)}`, "END:VALARM");
