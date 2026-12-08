@@ -340,7 +340,7 @@ function eventCard(e, mostrarData = false) {
       <div class="ev-main">
         <div class="tags">${statusTag(e)}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
         <p class="task-title">${esc(tituloDe(e))}</p>
-        ${end ? `<a class="ev-end" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(end)}" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
+        ${end ? `<a class="ev-end" href="https://waze.com/ul?q=${encodeURIComponent(end)}&navigate=yes" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
         ${e.obs ? `<p class="task-obs">${esc(e.obs)}</p>` : ""}
       </div>
       <div class="ev-side">
