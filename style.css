@@ -914,3 +914,21 @@ body {
   .pn-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pn-stat-pend { grid-column: span 2; }
 }
+
+/* ---------- Ocupado (compromissos que eu não vejo) ---------- */
+.busy {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 8px; padding: 10px 14px;
+  border-radius: 8px; font-size: 12px; color: var(--muted);
+  background: repeating-linear-gradient(135deg, #1a1a1a 0 8px, #141414 8px 16px);
+  border: 1px solid var(--line);
+}
+.busy b { color: var(--text); font-weight: 600; }
+.busy-ico { font-size: 11px; opacity: 0.8; }
+.cal-busy { display: block; font-size: 9px; color: #6E6E6A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.dia-agenda { margin-top: 6px; }
+.dia-agenda p { margin: 0 0 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.dia-agenda b { color: var(--text); font-weight: 600; }
+.dia-titulo { text-transform: uppercase; letter-spacing: 0.12em; font-size: 9px !important; margin-top: 4px !important; }
+.dia-item.conflito { color: var(--text) !important; }
+.dia-livre { color: var(--muted); }

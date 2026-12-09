@@ -56,6 +56,7 @@ let state = {
   email: "",
   tab: "semana",
   eventos: [],         // compromissos que eu posso ver
+  ocupados: [],        // horários ocupados de todos (sem detalhes)
   semanaRef: new Date(),
   mesRef: new Date(),
   filtro: "",          // chave de pessoa ou ""
@@ -83,7 +84,38 @@ function visiveis() {
   if (state.filtroStatus) lista = lista.filter((e) => statusDe(e) === state.filtroStatus);
   return ordenar(lista);
 }
+// Horários em que outras pessoas estão ocupadas em compromissos que eu NÃO vejo
+function ocupadosDoDia(dataStr, soPessoas) {
+  const meus = new Set(state.eventos.map((e) => e.id));
+  return state.ocupados
+    .filter((o) => o.data === dataStr && !meus.has(o.id))
+    .map((o) => ({ ...o, pessoas: (o.pessoas || []).filter((k) => PESSOA[k] && k !== state.me && (!soPessoas || soPessoas.includes(k))) }))
+    .filter((o) => o.pessoas.length)
+    .sort((a, b) => (a.inicio || "99").localeCompare(b.inicio || "99"));
+}
+const nomesDe = (lista) => {
+  const n = lista.map((k) => PESSOA[k].nome);
+  return n.length > 1 ? n.slice(0, -1).join(", ") + " e " + n[n.length - 1] : n[0];
+};
+function horarioOcupado(o) {
+  if (!o.inicio) return "o dia todo";
+  return o.fim ? `${o.inicio}–${o.fim}` : `a partir de ${o.inicio}`;
+}
+function barraOcupado(o) {
+  const plural = o.pessoas.length > 1;
+  return `<div class="busy"><span class="busy-ico">🔒</span><span><b>${nomesDe(o.pessoas)}</b> · ${plural ? "ocupados" : "ocupado"} ${horarioOcupado(o)}</span></div>`;
+}
+
 function doDia(dataStr) { return visiveis().filter((e) => e.data === dataStr); }
+// O que os outros veem de um compromisso: só data, horário e quem (a Vanessa não entra)
+function resumoOcupado(e) {
+  return {
+    data: e.data,
+    inicio: e.inicio || "",
+    fim: e.fim || "",
+    pessoas: (e.participantes || []).filter((k) => PESSOA[k] && !PESSOA[k].sempre).sort(),
+  };
+}
 function ehTodos(e) { return MARCAVEIS.every((p) => e.participantes.includes(p.chave)); }
 
 /* ---------------------- CAMADA DE DADOS ---------------------- */
@@ -100,16 +132,20 @@ if (DEMO) {
     { id: "d4", status: "a_confirmar", tipo: "studio", titulo: "Visita do cliente", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
     { id: "d5", status: "confirmado", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
   ];
-  let ouvinte = null;
-  const emitir = () => ouvinte && ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
+  let ouvinte = null, ouvinteOc = null;
+  const emitir = () => {
+    if (ouvinte) ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
+    if (ouvinteOc) ouvinteOc(demoData.map((e) => ({ id: e.id, ...resumoOcupado(e) })));
+  };
   store = {
-    listen(cb) { ouvinte = cb; emitir(); },
+    listen(cb, cbOc) { ouvinte = cb; ouvinteOc = cbOc; emitir(); },
     async save(id, data) {
       if (id) demoData = demoData.map((e) => (e.id === id ? { ...e, ...data } : e));
       else demoData.push({ id: "d" + Date.now(), ...data });
       emitir();
     },
     async remove(id) { demoData = demoData.filter((e) => e.id !== id); emitir(); },
+    sincronizarOcupado() {},
     stop() {},
   };
 } else {
@@ -119,22 +155,54 @@ if (DEMO) {
   // Continua logado neste aparelho até tocar em "Trocar usuário"
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
   var db = firebase.firestore();
-  let unsub = null;
+  let unsub = null, unsubOc = null;
+  const jaSincronizados = new Set();
   store = {
-    listen(cb) {
-      if (unsub) unsub();
+    listen(cb, cbOc) {
+      this.stop();
       unsub = db.collection("compromissos")
         .where("participantes", "array-contains", state.me)
         .onSnapshot((snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
           (err) => { console.error(err); alert("Erro ao carregar a agenda: " + err.message); });
+      // "Ocupado": só data, horário e quem — sem nenhum detalhe do compromisso
+      const desde = ymd(addDays(new Date(), -60));
+      unsubOc = db.collection("ocupado").where("data", ">=", desde)
+        .onSnapshot((snap) => cbOc(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+          (err) => console.error("ocupado:", err));
     },
     async save(id, data) {
       const meta = { atualizadoPor: PESSOA[state.me].nome, atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() };
-      if (id) await db.collection("compromissos").doc(id).update({ ...data, ...meta });
-      else await db.collection("compromissos").add({ ...data, ...meta, criadoPor: PESSOA[state.me].nome, criadoEm: firebase.firestore.FieldValue.serverTimestamp() });
+      const ref = id ? db.collection("compromissos").doc(id) : db.collection("compromissos").doc();
+      const lote = db.batch();
+      if (id) lote.update(ref, { ...data, ...meta });
+      else lote.set(ref, { ...data, ...meta, criadoPor: PESSOA[state.me].nome, criadoEm: firebase.firestore.FieldValue.serverTimestamp() });
+      lote.set(db.collection("ocupado").doc(ref.id), resumoOcupado(data));
+      await lote.commit();
     },
-    async remove(id) { await db.collection("compromissos").doc(id).delete(); },
-    stop() { if (unsub) unsub(); unsub = null; },
+    async remove(id) {
+      const lote = db.batch();
+      lote.delete(db.collection("compromissos").doc(id));
+      lote.delete(db.collection("ocupado").doc(id));
+      await lote.commit();
+    },
+    // Compromissos antigos (de antes do "ocupado") ganham sua barra automaticamente
+    sincronizarOcupado(eventos, ocupados) {
+      const mapa = new Map(ocupados.map((o) => [o.id, o]));
+      eventos.forEach((e) => {
+        const r = resumoOcupado(e);
+        const o = mapa.get(e.id);
+        const igual = o && o.data === r.data && o.inicio === r.inicio && o.fim === r.fim &&
+          o.pessoas.join() === r.pessoas.join();
+        if (igual || jaSincronizados.has(e.id) || typeof e.data !== "string") return;
+        jaSincronizados.add(e.id);
+        db.collection("ocupado").doc(e.id).set(r).catch((err) => console.warn("ocupado", e.id, err.message));
+      });
+    },
+    stop() {
+      if (unsub) unsub();
+      if (unsubOc) unsubOc();
+      unsub = unsubOc = null;
+    },
   };
 }
 
@@ -148,6 +216,8 @@ function mostrarQuem() {
   store.stop();
   state.me = null;
   state.eventos = [];
+  state.ocupados = [];
+  state.carregouEv = state.carregouOc = false;
   document.getElementById("app").classList.add("hidden");
   document.getElementById("login-screen").classList.remove("hidden");
   document.getElementById("login-error").className = "login-error";
@@ -230,6 +300,10 @@ document.getElementById("login-back").addEventListener("click", () => {
   document.getElementById("login-step-senha").classList.add("hidden");
 });
 
+function sincronizar() {
+  if (state.carregouEv && state.carregouOc) store.sincronizarOcupado(state.eventos, state.ocupados);
+}
+
 function entrarComo(chave, uid, dadosMembro) {
   if (!PESSOA[chave]) return mostrarQuem();
   state.me = chave;
@@ -243,7 +317,10 @@ function entrarComo(chave, uid, dadosMembro) {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   document.getElementById("me-label").textContent = PESSOA[chave].nome;
-  store.listen((lista) => { state.eventos = lista; render(); });
+  store.listen(
+    (lista) => { state.eventos = lista; state.carregouEv = true; sincronizar(); render(); },
+    (lista) => { state.ocupados = lista; state.carregouOc = true; sincronizar(); render(); }
+  );
 }
 
 if (DEMO) {
@@ -375,7 +452,14 @@ function renderSemana() {
           ${ds === hojeStr() ? `<span class="today-tag">Hoje</span>` : ""}
           <button class="day-add" data-add="${ds}" title="Novo compromisso neste dia">+</button>
         </div>
-        ${evs.length ? evs.map((e) => eventCard(e)).join("") : `<p class="day-empty">Nenhum compromisso</p>`}
+        ${(() => {
+          const busy = ocupadosDoDia(ds, state.filtro ? [state.filtro] : null);
+          const itens = [
+            ...evs.map((e) => ({ t: e.inicio || "", html: eventCard(e) })),
+            ...busy.map((o) => ({ t: o.inicio || "", html: barraOcupado(o) })),
+          ].sort((a, b) => a.t.localeCompare(b.t));
+          return itens.length ? itens.map((i) => i.html).join("") : `<p class="day-empty">Nenhum compromisso</p>`;
+        })()}
       </section>`;
   }
   return html;
@@ -398,7 +482,14 @@ function renderMes() {
           const cor = ehTodos(e) ? "#FFFFFF" : (PESSOA[e.participantes.find((k) => !PESSOA[k]?.sempre)]?.cor || "#6E6E6A");
           return `<button class="cal-event ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" style="color:${cor}">${statusDe(e) === "a_confirmar" ? "◷ " : ""}${e.inicio ? e.inicio + " " : ""}${esc(tituloDe(e))}</button>`;
         }).join("")}
-        ${evs.length > 3 ? `<span class="cal-more">+${evs.length - 3}</span>` : ""}
+        ${(() => {
+          const busy = ocupadosDoDia(ds, state.filtro ? [state.filtro] : null);
+          const vagas = Math.max(0, 3 - Math.min(evs.length, 3));
+          const extra = Math.max(0, evs.length - 3) + Math.max(0, busy.length - vagas);
+          return busy.slice(0, vagas).map((o) =>
+              `<span class="cal-busy">🔒 ${o.inicio ? o.inicio + " " : ""}${o.pessoas.map((k) => PESSOA[k].nome).join(", ")}</span>`).join("") +
+            (extra ? `<span class="cal-more">+${extra}</span>` : "");
+        })()}
       </div>`;
   }
   return `
@@ -552,6 +643,39 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   $("ev-modal").classList.remove("hidden");
 }
 
+// Mostra no formulário quem já está ocupado no dia escolhido (e avisa se bate o horário)
+const paraMin = (h) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+function bate(aIni, aFim, bIni, bFim) {
+  if (!aIni || !bIni) return true; // "dia todo" conflita com tudo
+  const a1 = paraMin(aIni), a2 = aFim ? paraMin(aFim) : a1 + 60;
+  const b1 = paraMin(bIni), b2 = bFim ? paraMin(bFim) : b1 + 60;
+  return a1 < b2 && b1 < a2;
+}
+function renderAgendaDia() {
+  const el = $("e-dia-agenda");
+  const data = $("e-data").value;
+  const quem = [...state.draftPessoas];
+  if (!data || !quem.length) { el.innerHTML = ""; return; }
+  const itens = [
+    ...state.eventos
+      .filter((e) => e.data === data && e.id !== state.editingId)
+      .map((e) => ({ inicio: e.inicio || "", fim: e.fim || "", pessoas: e.participantes.filter((k) => quem.includes(k) && !PESSOA[k]?.sempre) })),
+    ...ocupadosDoDia(data, quem).filter((o) => o.id !== state.editingId),
+  ].filter((o) => o.pessoas.length)
+   .sort((a, b) => (a.inicio || "").localeCompare(b.inicio || ""));
+  if (!itens.length) {
+    el.innerHTML = `<p class="dia-livre">✓ Ninguém marcado está ocupado nesse dia.</p>`;
+    return;
+  }
+  const ini = $("e-inicio").value, fim = $("e-fim").value;
+  el.innerHTML = `<p class="dia-titulo">Nesse dia já tem:</p>` + itens.map((o) => {
+    const conflito = ini && bate(ini, fim, o.inicio, o.fim);
+    return `<p class="dia-item ${conflito ? "conflito" : ""}">${conflito ? "⚠️" : "🔒"} <b>${nomesDe(o.pessoas)}</b> · ${o.pessoas.length > 1 ? "ocupados" : "ocupado"} ${horarioOcupado(o)}${conflito ? " — bate com o horário escolhido" : ""}</p>`;
+  }).join("");
+}
+["e-data", "e-inicio", "e-fim"].forEach((id) => $(id).addEventListener("change", renderAgendaDia));
+["e-inicio", "e-fim"].forEach((id) => $(id).addEventListener("input", renderAgendaDia));
+
 function renderChipsModal() {
   const todos = MARCAVEIS.every((p) => state.draftPessoas.has(p.chave));
   let html = `<button type="button" class="chip ${todos ? "on" : ""}" data-p="__todos" style="--c:#F3F3F1">Todos</button>`;
@@ -572,6 +696,7 @@ function renderChipsModal() {
     hint.textContent = "Só as pessoas marcadas (e a Vanessa) vão ver esse compromisso.";
     hint.className = "field-hint";
   }
+  renderAgendaDia();
 }
 
 $("e-pessoas").addEventListener("click", (ev) => {

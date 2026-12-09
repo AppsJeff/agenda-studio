@@ -38,6 +38,24 @@ service cloud.firestore {
         && 'vanessa' in request.resource.data.participantes;
     }
 
+    // "Ocupado": cópia só com data, horário e quem está no compromisso
+    // (sem título, tipo, endereço ou observações). Todos da equipe podem ver,
+    // para saber quando cada um está ocupado. Só quem está no compromisso grava.
+    match /ocupado/{id} {
+      allow read: if cadastrado();
+      allow create, update: if cadastrado()
+        && request.resource.data.keys().hasOnly(['data', 'inicio', 'fim', 'pessoas'])
+        && request.resource.data.data is string
+        && request.resource.data.pessoas is list
+        && existsAfter(/databases/$(database)/documents/compromissos/$(id))
+        && (minhaChave() in getAfter(/databases/$(database)/documents/compromissos/$(id)).data.participantes
+            || (exists(/databases/$(database)/documents/compromissos/$(id))
+                && minhaChave() in get(/databases/$(database)/documents/compromissos/$(id)).data.participantes));
+      allow delete: if cadastrado()
+        && (!existsAfter(/databases/$(database)/documents/compromissos/$(id))
+            || minhaChave() in get(/databases/$(database)/documents/compromissos/$(id)).data.participantes);
+    }
+
     // Qualquer outra coleção fica bloqueada
     match /{document=**} {
       allow read, write: if false;

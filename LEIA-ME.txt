@@ -7,6 +7,8 @@ App separado: repositório e projeto Firebase PRÓPRIOS (não usar os do app de 
 - Login: tela "Quem está usando?" → toca no nome → digita a senha.
   "Trocar usuário" (no menu) sai da conta e volta para os nomes.
 - Cada pessoa só vê os compromissos em que foi marcada (garantido pelo Firebase).
+  Dos compromissos dos outros, aparece só uma barra "🔒 Umberto · ocupado 14:00–16:00",
+  sem nenhum detalhe. Ao marcar, o formulário avisa se alguém já está ocupado no horário.
 - A Vanessa entra automaticamente em todos e tem a aba "Painel da Vanessa".
 - Tipos: Reunião Externa (pede endereço), Reunião Studio, Produção, Voz, Comitê Mousik.
 - Editar: toque no compromisso (ou em "✎ Editar").
