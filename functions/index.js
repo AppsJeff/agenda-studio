@@ -15,6 +15,7 @@ const db = admin.firestore();
 const NOMES = { jeferson: "Jeferson", john: "John", umberto: "Umberto", vanessa: "Vanessa" };
 const TIPOS = {
   externa: "Reunião Externa",
+  online: "Reunião Online",
   studio: "Reunião Studio",
   producao: "Produção",
   voz: "Voz",
@@ -64,7 +65,8 @@ function evento(id, e, agora) {
   const base = e.titulo ? (tipo ? `${tipo} — ${e.titulo}` : e.titulo) : (tipo || "Compromisso");
   const titulo = confirmado ? base : `(A confirmar) ${base}`;
   const quem = (e.participantes || []).map((k) => NOMES[k]).filter(Boolean).join(", ");
-  const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
+  const link = /^https?:\/\//i.test(e.link || "") ? e.link : "";
+  const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, link && `Link: ${link}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
 
   const linhas = ["BEGIN:VEVENT", `UID:${id}@mousik-agenda`, `DTSTAMP:${agora}`];
   if (e.inicio) {
@@ -79,6 +81,7 @@ function evento(id, e, agora) {
   }
   linhas.push(`SUMMARY:${esc(titulo)}`, `DESCRIPTION:${esc(desc)}`, `STATUS:${confirmado ? "CONFIRMED" : "TENTATIVE"}`);
   if (e.endereco) linhas.push(`LOCATION:${esc(e.endereco)}`);
+  if (link) linhas.push(`URL:${link}`, `LOCATION:${esc(link)}`);
   if (e.inicio) {
     linhas.push("BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${esc(titulo)}`, "END:VALARM");
   }

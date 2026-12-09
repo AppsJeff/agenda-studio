@@ -17,6 +17,7 @@ const MARCAVEIS = PESSOAS.filter((p) => !p.sempre); // os que podem ser marcados
 // Tipos de compromisso (só a Reunião Externa pede endereço)
 const TIPOS = [
   { id: "externa",  nome: "Reunião Externa", endereco: true },
+  { id: "online",   nome: "Reunião Online", link: true },
   { id: "studio",   nome: "Reunião Studio" },
   { id: "producao", nome: "Produção" },
   { id: "voz",      nome: "Voz" },
@@ -129,7 +130,7 @@ if (DEMO) {
     { id: "d1", status: "confirmado", tipo: "comite", titulo: "Pauta da semana", data: ymd(seg), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "john", "umberto", "vanessa"] },
     { id: "d2", status: "confirmado", tipo: "voz", titulo: "Guga Nandes", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
     { id: "d3", status: "a_confirmar", tipo: "producao", titulo: "Mix do single", data: ymd(addDays(seg, 2)), inicio: "15:00", fim: "", obs: "", participantes: ["john", "vanessa"] },
-    { id: "d4", status: "a_confirmar", tipo: "studio", titulo: "Visita do cliente", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
+    { id: "d4", status: "a_confirmar", tipo: "online", link: "https://meet.google.com/abc-defg-hij", titulo: "Reunião com a distribuidora", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
     { id: "d5", status: "confirmado", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
   ];
   let ouvinte = null, ouvinteOc = null;
@@ -408,6 +409,14 @@ function horario(e) {
   return e.fim ? `${e.inicio} – ${e.fim}` : e.inicio;
 }
 
+// Só aceita links http/https (evita links estranhos)
+function linkSeguro(l) {
+  if (!l) return "";
+  let u = String(l).trim();
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (e) { return ""; }
+}
+
 function eventCard(e, mostrarData = false) {
   const meu = e.participantes.includes(state.me) && !PESSOA[state.me].sempre;
   const end = e.endereco || e.local;
@@ -417,6 +426,7 @@ function eventCard(e, mostrarData = false) {
       <div class="ev-main">
         <div class="tags">${statusTag(e)}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
         <p class="task-title">${esc(tituloDe(e))}</p>
+        ${linkSeguro(e.link) ? `<a class="ev-link" href="${esc(linkSeguro(e.link))}" target="_blank" rel="noopener">🔗 Entrar na reunião</a>` : ""}
         ${end ? `<a class="ev-end" href="https://waze.com/ul?q=${encodeURIComponent(end)}&navigate=yes" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
         ${e.obs ? `<p class="task-obs">${esc(e.obs)}</p>` : ""}
       </div>
@@ -629,6 +639,7 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   state.draftTipo = e?.tipo || "";
   state.draftStatus = e?.status || "";
   $("e-endereco").value = e?.endereco || e?.local || "";
+  $("e-link").value = e?.link || "";
   $("e-obs").value = e?.obs || "";
   // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
   const inicial = e ? e.participantes : (pessoasPadrao || (PESSOA[state.me].sempre ? [] : [state.me]));
@@ -728,6 +739,7 @@ function renderTiposModal() {
     `<button type="button" class="chip ${state.draftTipo === t.id ? "on" : ""}" data-tipo="${t.id}" style="--c:#F3F3F1">${t.nome}</button>`).join("");
   const externa = !!TIPO[state.draftTipo]?.endereco;
   $("e-endereco-wrap").classList.toggle("hidden", !externa);
+  $("e-link-wrap").classList.toggle("hidden", !TIPO[state.draftTipo]?.link);
 }
 
 $("e-tipos").addEventListener("click", (ev) => {
@@ -736,6 +748,7 @@ $("e-tipos").addEventListener("click", (ev) => {
   state.draftTipo = b.dataset.tipo;
   renderTiposModal();
   if (TIPO[state.draftTipo].endereco) $("e-endereco").focus();
+  if (TIPO[state.draftTipo].link) $("e-link").focus();
 });
 
 function fecharModal() { $("ev-modal").classList.add("hidden"); }
@@ -752,6 +765,9 @@ $("save-ev-btn").addEventListener("click", async () => {
   if (!status) return alert("Escolha se o compromisso está Confirmado ou A confirmar.");
   if (!tipo) return alert("Escolha o tipo de compromisso.");
   if (TIPO[tipo].endereco && !endereco) return alert("Coloque o endereço da reunião externa.");
+  const linkTxt = $("e-link").value.trim();
+  const link = TIPO[tipo].link ? linkSeguro(linkTxt) : "";
+  if (TIPO[tipo].link && linkTxt && !link) return alert("Esse link não parece certo. Confira e cole de novo.");
   if (!data) return alert("Escolha a data.");
   if (!state.draftPessoas.size) return alert("Marque pelo menos uma pessoa (ou Todos).");
   const inicio = $("e-inicio").value;
@@ -759,7 +775,7 @@ $("save-ev-btn").addEventListener("click", async () => {
   if (inicio && fim && fim < inicio) return alert("O horário de fim está antes do início.");
 
   const participantes = [...state.draftPessoas, "vanessa"]; // Vanessa sempre junto
-  const dados = { status, tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", local: "", obs: $("e-obs").value.trim(), participantes };
+  const dados = { status, tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", link, local: "", obs: $("e-obs").value.trim(), participantes };
   const btn = $("save-ev-btn");
   btn.disabled = true;
   try {

@@ -932,3 +932,7 @@ body {
 .dia-titulo { text-transform: uppercase; letter-spacing: 0.12em; font-size: 9px !important; margin-top: 4px !important; }
 .dia-item.conflito { color: var(--text) !important; }
 .dia-livre { color: var(--muted); }
+.ev-link {
+  display: inline-block; margin-top: 6px; font-size: 12px; color: var(--bg);
+  background: var(--text); padding: 6px 10px; border-radius: 5px; text-decoration: none;
+}
