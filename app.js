@@ -44,7 +44,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 
 const TITULOS = {
   semana: ["Semana", "Compromissos da semana"],
-  mes: ["Mês", "Visão do mês"],
+  mes: ["Calendário", "Calendário do mês"],
   proximos: ["Próximos", "Próximos compromissos"],
   painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
   contatos: ["Histórico de contatos", "Com quem nos reunimos e sobre o quê"],
@@ -524,44 +524,70 @@ function renderSemana() {
 }
 
 function renderMes() {
+  // Calendário do mês: cada janelinha mostra horário, convidado e assunto
   const ref = state.mesRef;
   const primeiro = new Date(ref.getFullYear(), ref.getMonth(), 1);
   const diasNoMes = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
   const offset = (primeiro.getDay() + 6) % 7; // começa na segunda
+  const mesStr = `${ref.getFullYear()}-${pad(ref.getMonth() + 1)}`;
+  if (!state.diaSel || !state.diaSel.startsWith(mesStr)) {
+    state.diaSel = hojeStr().startsWith(mesStr) ? hojeStr() : `${mesStr}-01`;
+  }
+  const soPessoas = state.filtro ? [state.filtro] : null;
   let cells = "";
   for (let i = 0; i < offset; i++) cells += `<div class="cal-cell empty"></div>`;
   for (let dia = 1; dia <= diasNoMes; dia++) {
-    const ds = ymd(new Date(ref.getFullYear(), ref.getMonth(), dia));
+    const ds = `${mesStr}-${pad(dia)}`;
     const evs = doDia(ds);
+    const busy = ocupadosDoDia(ds, soPessoas);
+    const total = evs.length + busy.length;
+    const mostrar = evs.slice(0, 3);
+    const vagas = Math.max(0, 3 - mostrar.length);
+    const extra = total - mostrar.length - Math.min(busy.length, vagas);
     cells += `
-      <div class="cal-cell ${ds === hojeStr() ? "today" : ""}" data-dia="${ds}">
-        <div class="cal-day-num">${dia}</div>
-        ${evs.slice(0, 3).map((e) => {
-          const cor = ehTodos(e) ? "#FFFFFF" : (PESSOA[e.participantes.find((k) => !PESSOA[k]?.sempre)]?.cor || "#6E6E6A");
-          return `<button class="cal-event ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" style="color:${cor}">${statusDe(e) === "a_confirmar" ? "◷ " : ""}${e.inicio ? e.inicio + " " : ""}${esc(tituloDe(e))}</button>`;
-        }).join("")}
-        ${(() => {
-          const busy = ocupadosDoDia(ds, state.filtro ? [state.filtro] : null);
-          const vagas = Math.max(0, 3 - Math.min(evs.length, 3));
-          const extra = Math.max(0, evs.length - 3) + Math.max(0, busy.length - vagas);
-          return busy.slice(0, vagas).map((o) =>
-              `<span class="cal-busy">🔒 ${o.inicio ? o.inicio + " " : ""}${o.pessoas.map((k) => PESSOA[k].nome).join(", ")}</span>`).join("") +
-            (extra ? `<span class="cal-more">+${extra}</span>` : "");
-        })()}
+      <div class="cal-cell ${ds === hojeStr() ? "today" : ""} ${ds === state.diaSel ? "sel" : ""} ${total ? "tem" : ""}" data-dia="${ds}">
+        <div class="cal-day-num">${dia}${total ? `<span class="cal-qtd">${total}</span>` : ""}</div>
+        ${mostrar.map((e) => `
+          <button class="cal-ev ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}">
+            <span class="cal-ev-h">${statusDe(e) === "a_confirmar" ? "◷ " : ""}${e.inicio ? e.inicio + (e.fim ? "–" + e.fim : "") : "Dia todo"}</span>
+            ${comDe(e).length ? `<span class="cal-ev-c">👤 ${esc(comDe(e).join(", "))}</span>` : ""}
+            <span class="cal-ev-a">${esc(e.titulo || nomeTipo(e) || "Compromisso")}</span>
+          </button>`).join("")}
+        ${busy.slice(0, vagas).map((o) =>
+          `<span class="cal-busy">🔒 ${o.inicio || ""} ${o.pessoas.map((k) => PESSOA[k].nome).join(", ")}</span>`).join("")}
+        ${extra > 0 ? `<span class="cal-more">+${extra}</span>` : ""}
       </div>`;
   }
+
+  // Lista do dia escolhido (no celular é por aqui que se lê tudo)
+  const dSel = parseYmd(state.diaSel);
+  const evsSel = doDia(state.diaSel);
+  const busySel = ocupadosDoDia(state.diaSel, soPessoas);
+  const itensSel = [
+    ...evsSel.map((e) => ({ t: e.inicio || "", html: eventCard(e) })),
+    ...busySel.map((o) => ({ t: o.inicio || "", html: barraOcupado(o) })),
+  ].sort((a, b) => a.t.localeCompare(b.t));
+
   return `
     <div class="cal-header">
-      <button class="btn-small" data-nav="mes-prev">‹</button>
+      <button class="btn-small" data-nav="mes-prev" aria-label="Mês anterior">‹</button>
       <span class="cal-title">${MESES[ref.getMonth()]} ${ref.getFullYear()}</span>
-      <button class="btn-small" data-nav="mes-next">›</button>
+      <button class="btn-small" data-nav="mes-next" aria-label="Próximo mês">›</button>
       <button class="btn-small" data-nav="mes-hoje">Hoje</button>
     </div>
-    <div class="cal-grid">
+    <div class="cal-grid cal-grande">
       ${["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => `<div class="cal-dow">${d}</div>`).join("")}
       ${cells}
     </div>
-    <p class="field-hint" style="margin-top:12px">Toque num dia para ver a semana dele.</p>`;
+    <section class="day-block cal-dia-sel">
+      <div class="day-head">
+        <span class="day-name">${DIAS[dSel.getDay()]}</span>
+        <span class="day-date">${dataBonita(state.diaSel)}</span>
+        ${state.diaSel === hojeStr() ? `<span class="today-tag">Hoje</span>` : ""}
+        <button class="day-add" data-add="${state.diaSel}" title="Novo compromisso neste dia">+</button>
+      </div>
+      ${itensSel.length ? itensSel.map((i) => i.html).join("") : `<p class="day-empty">Nenhum compromisso</p>`}
+    </section>`;
 }
 
 function renderProximos() {
@@ -822,10 +848,13 @@ document.getElementById("content").addEventListener("click", (ev) => {
   if (t.dataset.filtro !== undefined) { state.filtro = t.dataset.filtro; return render(); }
   if (t.dataset.fstatus !== undefined) { state.filtroStatus = t.dataset.fstatus; return render(); }
   if (t.dataset.dia) {
+    // Toque num dia do calendário: mostra a lista desse dia logo abaixo
+    state.diaSel = t.dataset.dia;
     state.semanaRef = parseYmd(t.dataset.dia);
-    state.tab = "semana";
-    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === "semana"));
-    return render();
+    render();
+    const alvo = document.querySelector(".cal-dia-sel");
+    if (alvo && window.innerWidth <= 860) alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
   }
   const nav = t.dataset.nav;
   if (nav === "sem-prev") state.semanaRef = addDays(state.semanaRef, -7);
@@ -833,7 +862,7 @@ document.getElementById("content").addEventListener("click", (ev) => {
   if (nav === "sem-hoje") state.semanaRef = new Date();
   if (nav === "mes-prev") state.mesRef = new Date(state.mesRef.getFullYear(), state.mesRef.getMonth() - 1, 1);
   if (nav === "mes-next") state.mesRef = new Date(state.mesRef.getFullYear(), state.mesRef.getMonth() + 1, 1);
-  if (nav === "mes-hoje") state.mesRef = new Date();
+  if (nav === "mes-hoje") { state.mesRef = new Date(); state.diaSel = hojeStr(); }
   render();
 });
 

@@ -1021,3 +1021,38 @@ body {
   .rel-tile span { font-size: 24px; }
 }
 @media (max-width: 860px) { .nav-extra { display: none; } }
+
+/* ---------- Aba Calendário (mês) ---------- */
+.cal-grande { gap: 6px; }
+.cal-grande .cal-cell {
+  min-height: 118px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden;
+}
+.cal-grande .cal-cell.empty { background: transparent; border: none; }
+.cal-grande .cal-cell.sel { border-color: var(--text); }
+.cal-grande .cal-day-num { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.cal-qtd { display: none; }
+.cal-ev {
+  display: flex; flex-direction: column; gap: 1px; text-align: left; width: 100%;
+  background: #1b1b1b; border: 1px solid var(--line); border-left: 2px solid var(--text);
+  border-radius: 4px; padding: 4px 6px; color: var(--text); font-family: inherit; cursor: pointer;
+}
+.cal-ev.pendente { border-left-style: dashed; border-left-color: var(--muted); opacity: 0.85; }
+.cal-ev-h { font-size: 10px; color: var(--gold); white-space: nowrap; }
+.cal-ev-c { font-size: 10.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-ev-a { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-dia-sel { margin-top: 22px; }
+
+@media (max-width: 860px) {
+  /* No celular: grade compacta (número + quantidade) e a lista do dia logo abaixo */
+  .cal-grande { gap: 3px; }
+  .cal-grande .cal-cell { min-height: 46px; padding: 4px; align-items: center; justify-content: flex-start; }
+  .cal-grande .cal-day-num { flex-direction: column; gap: 3px; justify-content: flex-start; }
+  .cal-grande .cal-ev, .cal-grande .cal-busy, .cal-grande .cal-more { display: none; }
+  .cal-qtd {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 16px; height: 16px; border-radius: 8px; font-size: 9px;
+    background: var(--text); color: var(--bg); padding: 0 4px;
+  }
+  .cal-grande .cal-cell.sel { background: #222; }
+}
