@@ -47,6 +47,7 @@ const TITULOS = {
   mes: ["Mês", "Visão do mês"],
   proximos: ["Próximos", "Próximos compromissos"],
   painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
+  contatos: ["Contatos", "Com quem e sobre o quê nos reunimos"],
 };
 
 const DEMO = typeof firebase === "undefined" ||
@@ -58,6 +59,9 @@ let state = {
   tab: "semana",
   eventos: [],         // compromissos que eu posso ver
   ocupados: [],        // horários ocupados de todos (sem detalhes)
+  nomes: [],           // contatos e assuntos já usados pela equipe
+  draftCom: [],        // "Com quem" do compromisso sendo editado
+  rel: { ano: String(new Date().getFullYear()), com: "", assunto: "", equipe: "", modo: "pessoa", aberto: "" },
   semanaRef: new Date(),
   mesRef: new Date(),
   filtro: "",          // chave de pessoa ou ""
@@ -108,6 +112,19 @@ function barraOcupado(o) {
 }
 
 function doDia(dataStr) { return visiveis().filter((e) => e.data === dataStr); }
+// Nomes (contatos e assuntos): "Sony Music", "sony  music" e "Sony Música" viram a mesma chave
+function chaveNome(n) {
+  return String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+}
+function limparNome(n) { return String(n || "").replace(/\s+/g, " ").trim().slice(0, 80); }
+// Devolve a grafia já cadastrada (se existir) para não duplicar
+function nomeOficial(tipo, n) {
+  const k = chaveNome(n);
+  const achado = state.nomes.find((x) => x.tipo === tipo && chaveNome(x.nome) === k);
+  return achado ? achado.nome : limparNome(n);
+}
+
 // O que os outros veem de um compromisso: só data, horário e quem (a Vanessa não entra)
 function resumoOcupado(e) {
   return {
@@ -128,17 +145,33 @@ if (DEMO) {
   const seg = inicioSemana(new Date());
   let demoData = [
     { id: "d1", status: "confirmado", tipo: "comite", titulo: "Pauta da semana", data: ymd(seg), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "john", "umberto", "vanessa"] },
-    { id: "d2", status: "confirmado", tipo: "voz", titulo: "Guga Nandes", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
+    { id: "d2", status: "confirmado", tipo: "voz", com: ["Guga Nandes"], titulo: "Gravação de voz", data: ymd(addDays(seg, 1)), inicio: "14:00", fim: "18:00", obs: "Levar as guias", participantes: ["jeferson", "vanessa"] },
     { id: "d3", status: "a_confirmar", tipo: "producao", titulo: "Mix do single", data: ymd(addDays(seg, 2)), inicio: "15:00", fim: "", obs: "", participantes: ["john", "vanessa"] },
-    { id: "d4", status: "a_confirmar", tipo: "online", link: "https://meet.google.com/abc-defg-hij", titulo: "Reunião com a distribuidora", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
-    { id: "d5", status: "confirmado", tipo: "externa", titulo: "Rádio FM O Dia", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
+    { id: "d4", status: "a_confirmar", tipo: "online", link: "https://meet.google.com/abc-defg-hij", com: ["Distribuidora Onerpm"], titulo: "Lançamento do single", data: ymd(addDays(seg, 3)), inicio: "11:30", fim: "12:30", obs: "", participantes: ["umberto", "vanessa"] },
+    { id: "d5", status: "confirmado", tipo: "externa", com: ["Rádio FM O Dia"], titulo: "Lançamento do single", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, 4)), inicio: "09:00", fim: "12:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
+    // Exemplos já concluídos (para a aba Contatos)
+    { id: "p1", status: "confirmado", tipo: "studio", com: ["Guga Nandes"], titulo: "Repertório do EP", data: ymd(addDays(seg, -40)), inicio: "15:00", fim: "16:00", obs: "", participantes: ["jeferson", "vanessa"] },
+    { id: "p2", status: "confirmado", tipo: "online", com: ["Distribuidora Onerpm"], titulo: "Lançamento do single", data: ymd(addDays(seg, -25)), inicio: "10:00", fim: "11:00", obs: "", participantes: ["jeferson", "umberto", "vanessa"] },
+    { id: "p3", status: "confirmado", tipo: "voz", com: ["Guga Nandes"], titulo: "Gravação de voz", data: ymd(addDays(seg, -12)), inicio: "14:00", fim: "18:00", obs: "", participantes: ["jeferson", "vanessa"] },
+    { id: "p4", status: "confirmado", tipo: "externa", com: ["Rádio FM O Dia", "Guga Nandes"], titulo: "Divulgação", endereco: "Endereço de exemplo, 123 — Centro", data: ymd(addDays(seg, -5)), inicio: "09:00", fim: "10:00", obs: "", participantes: ["jeferson", "john", "vanessa"] },
   ];
   let ouvinte = null, ouvinteOc = null;
   const emitir = () => {
     if (ouvinte) ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
     if (ouvinteOc) ouvinteOc(demoData.map((e) => ({ id: e.id, ...resumoOcupado(e) })));
   };
+  let demoNomes = [
+    { tipo: "contato", nome: "Guga Nandes" }, { tipo: "contato", nome: "Rádio FM O Dia" },
+    { tipo: "contato", nome: "Distribuidora Onerpm" }, { tipo: "assunto", nome: "Gravação de voz" },
+    { tipo: "assunto", nome: "Lançamento do single" }, { tipo: "assunto", nome: "Pauta da semana" },
+  ];
+  let ouvinteNomes = null;
   store = {
+    listenNomes(cb) { ouvinteNomes = cb; cb(demoNomes); },
+    async addNome(tipo, nome) {
+      if (demoNomes.some((x) => x.tipo === tipo && chaveNome(x.nome) === chaveNome(nome))) return;
+      demoNomes = [...demoNomes, { tipo, nome }]; ouvinteNomes && ouvinteNomes(demoNomes);
+    },
     listen(cb, cbOc) { ouvinte = cb; ouvinteOc = cbOc; emitir(); },
     async save(id, data) {
       if (id) demoData = demoData.map((e) => (e.id === id ? { ...e, ...data } : e));
@@ -156,9 +189,19 @@ if (DEMO) {
   // Continua logado neste aparelho até tocar em "Trocar usuário"
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
   var db = firebase.firestore();
-  let unsub = null, unsubOc = null;
+  let unsub = null, unsubOc = null, unsubNomes = null;
   const jaSincronizados = new Set();
   store = {
+    listenNomes(cb) {
+      if (unsubNomes) unsubNomes();
+      unsubNomes = db.collection("nomes").onSnapshot((snap) => cb(snap.docs.map((d) => d.data())),
+        (err) => console.error("nomes:", err));
+    },
+    async addNome(tipo, nome) {
+      const k = chaveNome(nome);
+      if (!k || state.nomes.some((x) => x.tipo === tipo && chaveNome(x.nome) === k)) return;
+      await db.collection("nomes").doc(`${tipo}__${k}`).set({ tipo, nome }).catch((e) => console.warn("nome", e.message));
+    },
     listen(cb, cbOc) {
       this.stop();
       unsub = db.collection("compromissos")
@@ -202,7 +245,8 @@ if (DEMO) {
     stop() {
       if (unsub) unsub();
       if (unsubOc) unsubOc();
-      unsub = unsubOc = null;
+      if (unsubNomes) unsubNomes();
+      unsub = unsubOc = unsubNomes = null;
     },
   };
 }
@@ -318,6 +362,7 @@ function entrarComo(chave, uid, dadosMembro) {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   document.getElementById("me-label").textContent = PESSOA[chave].nome;
+  store.listenNomes((lista) => { state.nomes = lista; if (state.tab === "contatos") render(); });
   store.listen(
     (lista) => { state.eventos = lista; state.carregouEv = true; sincronizar(); render(); },
     (lista) => { state.ocupados = lista; state.carregouOc = true; sincronizar(); render(); }
@@ -379,6 +424,7 @@ function render() {
   if (state.tab === "semana") c.innerHTML = renderFiltro() + renderSemana();
   if (state.tab === "mes") c.innerHTML = renderFiltro() + renderMes();
   if (state.tab === "proximos") c.innerHTML = renderFiltro() + renderProximos();
+  if (state.tab === "contatos") c.innerHTML = renderContatos();
 }
 
 function renderFiltro() {
@@ -409,6 +455,8 @@ function horario(e) {
   return e.fim ? `${e.inicio} – ${e.fim}` : e.inicio;
 }
 
+const comDe = (e) => (Array.isArray(e.com) ? e.com.filter(Boolean) : []);
+
 // Só aceita links http/https (evita links estranhos)
 function linkSeguro(l) {
   if (!l) return "";
@@ -426,6 +474,7 @@ function eventCard(e, mostrarData = false) {
       <div class="ev-main">
         <div class="tags">${statusTag(e)}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
         <p class="task-title">${esc(tituloDe(e))}</p>
+        ${comDe(e).length ? `<p class="ev-com">👤 ${comDe(e).map(esc).join(" · ")}</p>` : ""}
         ${linkSeguro(e.link) ? `<a class="ev-link" href="${esc(linkSeguro(e.link))}" target="_blank" rel="noopener">🔗 Entrar na reunião</a>` : ""}
         ${end ? `<a class="ev-end" href="https://waze.com/ul?q=${encodeURIComponent(end)}&navigate=yes" target="_blank" rel="noopener">📍 ${esc(end)}</a>` : ""}
         ${e.obs ? `<p class="task-obs">${esc(e.obs)}</p>` : ""}
@@ -591,10 +640,111 @@ function renderPainel() {
     <p class="field-hint" style="margin-top:12px">Toque no + da coluna para marcar direto para aquela pessoa. Você entra automaticamente em todos.</p>`;
 }
 
+
+/* ---------------------- CONTATOS (com quem e sobre o quê) ---------------------- */
+// Contam só as reuniões CONCLUÍDAS: confirmadas e que já terminaram.
+
+function concluida(e) {
+  if (statusDe(e) !== "confirmado" || typeof e.data !== "string") return false;
+  const hoje = hojeStr();
+  if (e.data < hoje) return true;
+  if (e.data > hoje || !e.inicio) return false;
+  const agora = new Date();
+  const fim = e.fim || e.inicio;
+  return paraMin(fim) <= agora.getHours() * 60 + agora.getMinutes();
+}
+
+function renderContatos() {
+  const r = state.rel;
+  const todas = state.eventos.filter(concluida);
+  const anos = [...new Set([String(new Date().getFullYear()), ...todas.map((e) => e.data.slice(0, 4))])].sort().reverse();
+  let lista = todas.filter((e) => e.data.startsWith(r.ano));
+  if (r.equipe) lista = lista.filter((e) => e.participantes.includes(r.equipe));
+
+  // Opções dos filtros (a partir das reuniões do ano)
+  const contatosAno = [...new Map(lista.flatMap((e) => comDe(e)).map((n) => [chaveNome(n), n])).values()].sort((a, b) => a.localeCompare(b, "pt"));
+  const assuntosAno = [...new Map(lista.filter((e) => e.titulo).map((e) => [chaveNome(e.titulo), e.titulo])).values()].sort((a, b) => a.localeCompare(b, "pt"));
+
+  if (r.com) lista = lista.filter((e) => comDe(e).some((n) => chaveNome(n) === r.com));
+  if (r.assunto) lista = lista.filter((e) => chaveNome(e.titulo) === r.assunto);
+
+  // Agrupa por pessoa/instituição ou por assunto
+  const grupos = new Map();
+  lista.forEach((e) => {
+    const chaves = r.modo === "pessoa"
+      ? (comDe(e).length ? comDe(e) : ["(sem contato informado)"])
+      : [e.titulo || "(sem assunto)"];
+    chaves.forEach((nome) => {
+      const k = chaveNome(nome) || nome;
+      if (!grupos.has(k)) grupos.set(k, { nome, itens: [] });
+      grupos.get(k).itens.push(e);
+    });
+  });
+  const ranking = [...grupos.entries()]
+    .map(([k, g]) => ({ k, ...g, itens: ordenar(g.itens).reverse() }))
+    .sort((a, b) => (a.nome.startsWith("(") ? 1 : 0) - (b.nome.startsWith("(") ? 1 : 0)
+      || b.itens.length - a.itens.length || a.nome.localeCompare(b.nome, "pt"));
+
+  const nReais = ranking.filter((g) => !g.nome.startsWith("(")).length;
+  const opt = (v, txt, sel) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(txt)}</option>`;
+  const ehVanessa = PESSOA[state.me]?.sempre;
+
+  const linhas = ranking.map((g) => {
+    const aberto = r.aberto === g.k;
+    // resumo secundário: principais assuntos (ou pessoas)
+    const sec = new Map();
+    g.itens.forEach((e) => (r.modo === "pessoa" ? [e.titulo].filter(Boolean) : comDe(e)).forEach((n) => {
+      const k2 = chaveNome(n); sec.set(k2, { n, c: (sec.get(k2)?.c || 0) + 1 });
+    }));
+    const secTop = [...sec.values()].sort((a, b) => b.c - a.c).slice(0, 3)
+      .map((x) => `<span class="pill">${esc(x.n)}${x.c > 1 ? ` ×${x.c}` : ""}</span>`).join("");
+    const ultima = g.itens[0];
+    return `
+      <div class="rel-row ${aberto ? "aberto" : ""}">
+        <button class="rel-head" data-rel-abrir="${esc(g.k)}">
+          <span class="rel-n">${g.itens.length}</span>
+          <span class="rel-info">
+            <span class="rel-nome">${esc(g.nome)}</span>
+            <span class="rel-sub">${g.itens.length === 1 ? "1 reunião" : g.itens.length + " reuniões"} · última em ${dataBonita(ultima.data)}/${ultima.data.slice(0, 4)}</span>
+            ${secTop ? `<span class="rel-sec">${secTop}</span>` : ""}
+          </span>
+          <span class="rel-seta">${aberto ? "▴" : "▾"}</span>
+        </button>
+        ${aberto ? `<div class="rel-lista">${g.itens.map((e) => `
+          <button class="rel-item" data-ev="${e.id}">
+            <span class="rel-data">${dataBonita(e.data)}/${e.data.slice(2, 4)}</span>
+            <span class="rel-det">
+              <b>${esc(e.titulo || nomeTipo(e) || "Compromisso")}</b>
+              <span>${[nomeTipo(e), comDe(e).join(", "), e.participantes.filter((k) => !PESSOA[k]?.sempre).map((k) => PESSOA[k]?.nome).join(", ")].filter(Boolean).map(esc).join(" · ")}</span>
+            </span>
+          </button>`).join("")}</div>` : ""}
+      </div>`;
+  }).join("");
+
+  return `
+    <div class="rel-filtros">
+      <label>Ano<select data-rel="ano">${anos.map((a) => opt(a, a, r.ano)).join("")}</select></label>
+      <label>Com quem<select data-rel="com">${opt("", "Todos", r.com)}${contatosAno.map((n) => opt(chaveNome(n), n, r.com)).join("")}</select></label>
+      <label>Assunto<select data-rel="assunto">${opt("", "Todos", r.assunto)}${assuntosAno.map((n) => opt(chaveNome(n), n, r.assunto)).join("")}</select></label>
+      ${ehVanessa ? `<label>Da equipe<select data-rel="equipe">${opt("", "Todos", r.equipe)}${MARCAVEIS.map((p) => opt(p.chave, p.nome, r.equipe)).join("")}</select></label>` : ""}
+    </div>
+    <div class="filter-bar chip-row">
+      <button class="chip ${r.modo === "pessoa" ? "on" : ""}" data-rel-modo="pessoa" style="--c:#F3F3F1">Por pessoa / instituição</button>
+      <button class="chip ${r.modo === "assunto" ? "on" : ""}" data-rel-modo="assunto" style="--c:#F3F3F1">Por assunto</button>
+    </div>
+    <p class="rel-resumo"><b>${lista.length}</b> ${lista.length === 1 ? "reunião concluída" : "reuniões concluídas"} em ${r.ano} · <b>${nReais}</b> ${r.modo === "pessoa" ? (nReais === 1 ? "contato" : "contatos") : (nReais === 1 ? "assunto" : "assuntos")}</p>
+    ${ranking.length ? linhas : `<div class="empty-state"><p>Nenhuma reunião concluída com esses filtros</p><p>Contam só compromissos confirmados que já aconteceram. Preencha "Com quem" e "Assunto" ao marcar.</p></div>`}
+    <p class="field-hint" style="margin-top:14px">${ehVanessa ? "Você vê as reuniões de toda a equipe." : "Contam as reuniões concluídas em que você participou."}</p>`;
+}
+
 /* ---------------------- CLIQUES NO CONTEÚDO ---------------------- */
 
 document.getElementById("content").addEventListener("click", (ev) => {
   if (ev.target.closest("a")) return; // link do endereço abre o mapa
+  const ra = ev.target.closest("[data-rel-abrir]");
+  if (ra) { const k = ra.getAttribute("data-rel-abrir"); state.rel.aberto = state.rel.aberto === k ? "" : k; return render(); }
+  const rm = ev.target.closest("[data-rel-modo]");
+  if (rm) { state.rel.modo = rm.dataset.relModo; state.rel.aberto = ""; return render(); }
   const t = ev.target.closest("[data-ev],[data-add],[data-nav],[data-filtro],[data-fstatus],[data-dia]");
   if (!t) return;
   if (t.dataset.ev) return abrirModal(state.eventos.find((e) => e.id === t.dataset.ev));
@@ -621,6 +771,14 @@ document.getElementById("content").addEventListener("click", (ev) => {
   render();
 });
 
+document.getElementById("content").addEventListener("change", (ev) => {
+  const sel = ev.target.closest("[data-rel]");
+  if (!sel) return;
+  state.rel[sel.dataset.rel] = sel.value;
+  state.rel.aberto = "";
+  render();
+});
+
 document.getElementById("content").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.matches(".ev-card")) ev.target.click();
 });
@@ -640,6 +798,10 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   state.draftStatus = e?.status || "";
   $("e-endereco").value = e?.endereco || e?.local || "";
   $("e-link").value = e?.link || "";
+  state.draftCom = Array.isArray(e?.com) ? [...e.com] : [];
+  $("e-com").value = "";
+  renderComChips();
+  esconderSugestoes();
   $("e-obs").value = e?.obs || "";
   // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
   const inicial = e ? e.participantes : (pessoasPadrao || (PESSOA[state.me].sempre ? [] : [state.me]));
@@ -722,6 +884,65 @@ $("e-pessoas").addEventListener("click", (ev) => {
   renderChipsModal();
 });
 
+/* ----- "Com quem" (vários) e "Assunto", com sugestões do que a equipe já usou ----- */
+
+function renderComChips() {
+  $("e-com-chips").innerHTML = state.draftCom.map((n, i) =>
+    `<span class="chip on com-chip" style="--c:#F3F3F1">${esc(n)}<button type="button" class="com-x" data-rm="${i}" aria-label="Remover ${esc(n)}">×</button></span>`).join("");
+}
+function adicionarCom(nome) {
+  const n = nomeOficial("contato", nome);
+  if (!n) return;
+  if (!state.draftCom.some((x) => chaveNome(x) === chaveNome(n))) state.draftCom.push(n);
+  $("e-com").value = "";
+  renderComChips();
+  esconderSugestoes();
+}
+function sugestoes(tipo, texto, excluir = []) {
+  const k = chaveNome(texto);
+  if (!k) return [];
+  const fora = new Set(excluir.map(chaveNome));
+  return state.nomes
+    .filter((x) => x.tipo === tipo && !fora.has(chaveNome(x.nome)) && chaveNome(x.nome).includes(k))
+    .map((x) => x.nome)
+    .sort((a, b) => (chaveNome(a).startsWith(k) ? 0 : 1) - (chaveNome(b).startsWith(k) ? 0 : 1) || a.localeCompare(b, "pt"))
+    .slice(0, 6);
+}
+function mostrarSugestoes(elId, lista, attr) {
+  const el = $(elId);
+  if (!lista.length) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+  el.innerHTML = lista.map((n) => `<button type="button" class="sug-item" ${attr}="${esc(n)}">${esc(n)}</button>`).join("");
+  el.classList.remove("hidden");
+}
+function esconderSugestoes() {
+  ["e-com-sug", "e-titulo-sug"].forEach((id) => { $(id).classList.add("hidden"); $(id).innerHTML = ""; });
+}
+
+$("e-com").addEventListener("input", () =>
+  mostrarSugestoes("e-com-sug", sugestoes("contato", $("e-com").value, state.draftCom), "data-sug-com"));
+$("e-com").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" || ev.key === ",") { ev.preventDefault(); adicionarCom($("e-com").value); }
+});
+$("e-com-add").addEventListener("click", () => adicionarCom($("e-com").value));
+$("e-com-sug").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-sug-com]");
+  if (b) adicionarCom(b.getAttribute("data-sug-com"));
+});
+$("e-com-chips").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rm]");
+  if (!b) return;
+  state.draftCom.splice(Number(b.dataset.rm), 1);
+  renderComChips();
+});
+$("e-titulo").addEventListener("input", () =>
+  mostrarSugestoes("e-titulo-sug", sugestoes("assunto", $("e-titulo").value).filter((n) => n !== $("e-titulo").value), "data-sug-ass"));
+$("e-titulo-sug").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-sug-ass]");
+  if (!b) return;
+  $("e-titulo").value = b.getAttribute("data-sug-ass");
+  esconderSugestoes();
+});
+
 function renderStatusModal() {
   $("e-status").innerHTML = STATUS.map((st) =>
     `<button type="button" class="chip st-chip st-chip-${st.id} ${state.draftStatus === st.id ? "on" : ""}" data-status="${st.id}" style="--c:${st.id === "confirmado" ? "#F3F3F1" : "#B4B4AF"}">${st.id === "confirmado" ? "✓ " : "◷ "}${st.nome}</button>`).join("");
@@ -775,11 +996,17 @@ $("save-ev-btn").addEventListener("click", async () => {
   if (inicio && fim && fim < inicio) return alert("O horário de fim está antes do início.");
 
   const participantes = [...state.draftPessoas, "vanessa"]; // Vanessa sempre junto
-  const dados = { status, tipo, titulo, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", link, local: "", obs: $("e-obs").value.trim(), participantes };
+  if ($("e-com").value.trim()) adicionarCom($("e-com").value); // nome digitado e não adicionado
+  const com = state.draftCom.map((n) => nomeOficial("contato", n));
+  const assunto = titulo ? nomeOficial("assunto", titulo) : "";
+  const dados = { status, tipo, com, titulo: assunto, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", link, local: "", obs: $("e-obs").value.trim(), participantes };
   const btn = $("save-ev-btn");
   btn.disabled = true;
   try {
     await store.save(state.editingId, dados);
+    // Guarda os nomes novos na lista da equipe (para sugerir da próxima vez)
+    dados.com.forEach((n) => store.addNome("contato", n));
+    if (dados.titulo) store.addNome("assunto", dados.titulo);
     fecharModal();
   } catch (err) {
     console.error(err);

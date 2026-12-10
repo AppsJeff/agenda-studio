@@ -936,3 +936,60 @@ body {
   display: inline-block; margin-top: 6px; font-size: 12px; color: var(--bg);
   background: var(--text); padding: 6px 10px; border-radius: 5px; text-decoration: none;
 }
+
+/* ---------- Com quem / sugestões ---------- */
+.ev-com { font-size: 12px; color: var(--text); margin: 3px 0 0; }
+.com-chips { margin-bottom: 6px; }
+.com-chips:empty { display: none; }
+.com-chip { text-transform: none !important; letter-spacing: 0 !important; font-size: 12px !important; display: inline-flex; align-items: center; gap: 6px; padding-right: 6px !important; }
+.com-x { background: none; border: none; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.com-add-row { display: flex; gap: 8px; align-items: center; }
+.com-add-row input { flex: 1; }
+.sug-wrap { position: relative; }
+.sug-list {
+  margin-top: 4px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); overflow: hidden;
+}
+.sug-item {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  border-bottom: 1px solid var(--line); color: var(--text); font-family: inherit;
+  font-size: 14px; padding: 11px 12px; cursor: pointer;
+}
+.sug-item:last-child { border-bottom: none; }
+.sug-item:hover, .sug-item:focus-visible { background: #1c1c1c; outline: none; }
+
+/* ---------- Aba Contatos ---------- */
+.rel-filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.rel-filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 9px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+.rel-filtros select {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  font-family: inherit; font-size: 14px; padding: 9px 8px; text-transform: none; letter-spacing: 0;
+}
+.rel-resumo { font-size: 12px; color: var(--muted); margin: 4px 0 14px; }
+.rel-resumo b { color: var(--text); }
+.rel-row { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin-bottom: 8px; overflow: hidden; }
+.rel-head {
+  width: 100%; display: grid; grid-template-columns: 52px 1fr 20px; gap: 12px; align-items: center;
+  background: none; border: none; color: var(--text); font-family: inherit; text-align: left;
+  padding: 14px 16px; cursor: pointer;
+}
+.rel-n { font-family: Georgia, serif; font-size: 28px; line-height: 1; text-align: center; }
+.rel-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rel-nome { font-size: 15px; }
+.rel-sub { font-size: 11px; color: var(--muted); }
+.rel-sec { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.rel-sec .pill { color: var(--muted); border: 1px solid var(--line); }
+.rel-seta { color: var(--muted); font-size: 12px; }
+.rel-lista { border-top: 1px solid var(--line); }
+.rel-item {
+  width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 12px; text-align: left;
+  background: none; border: none; border-bottom: 1px solid var(--line); color: var(--text);
+  font-family: inherit; padding: 10px 16px; cursor: pointer;
+}
+.rel-item:last-child { border-bottom: none; }
+.rel-data { font-size: 12px; color: var(--gold); }
+.rel-det { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.rel-det span { color: var(--muted); font-size: 11px; }
+@media (max-width: 860px) {
+  .rel-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -56,6 +56,19 @@ service cloud.firestore {
             || minhaChave() in get(/databases/$(database)/documents/compromissos/$(id)).data.participantes);
     }
 
+    // Lista de nomes já usados (contatos e assuntos), para sugerir e não duplicar.
+    // Todos da equipe leem e podem acrescentar; ninguém altera nem apaga pelo app.
+    match /nomes/{id} {
+      allow read: if cadastrado();
+      allow create: if cadastrado()
+        && request.resource.data.keys().hasOnly(['tipo', 'nome'])
+        && request.resource.data.tipo in ['contato', 'assunto']
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 80;
+      allow update, delete: if false;
+    }
+
     // Qualquer outra coleção fica bloqueada
     match /{document=**} {
       allow read, write: if false;

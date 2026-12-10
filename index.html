@@ -48,6 +48,7 @@
           <button class="nav-item active" data-tab="semana">Semana</button>
           <button class="nav-item" data-tab="mes">Mês</button>
           <button class="nav-item" data-tab="proximos">Próximos</button>
+          <button class="nav-item" data-tab="contatos">Contatos</button>
         </nav>
       </div>
       <div class="sidebar-footer">
@@ -98,8 +99,21 @@
           <input id="e-link" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="Cole aqui o link da reunião" />
         </div>
 
-        <label class="field-label" style="margin-top:8px">Assunto <span class="opt">(opcional)</span></label>
-        <input id="e-titulo" type="text" placeholder="Ex: Reunião com a gravadora" />
+        <label class="field-label" style="margin-top:8px">Com quem <span class="opt">(pessoa ou instituição — pode ser mais de um)</span></label>
+        <div id="e-com-chips" class="chip-row com-chips"></div>
+        <div class="sug-wrap">
+          <div class="com-add-row">
+            <input id="e-com" type="text" autocomplete="off" placeholder="Digite o nome e toque em +" />
+            <button id="e-com-add" type="button" class="btn-small">+ Adicionar</button>
+          </div>
+          <div id="e-com-sug" class="sug-list hidden"></div>
+        </div>
+
+        <label class="field-label" style="margin-top:8px">Assunto</label>
+        <div class="sug-wrap">
+          <input id="e-titulo" type="text" autocomplete="off" placeholder="Ex: Lançamento do single" />
+          <div id="e-titulo-sug" class="sug-list hidden"></div>
+        </div>
 
         <label class="field-label">Data</label>
         <input id="e-data" type="date" />
