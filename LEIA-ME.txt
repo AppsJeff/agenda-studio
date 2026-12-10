@@ -12,7 +12,7 @@ App separado: repositório e projeto Firebase PRÓPRIOS (não usar os do app de 
 - A Vanessa entra automaticamente em todos e tem a aba "Painel da Vanessa".
 - Tipos: Reunião Externa (pede endereço), Reunião Online (campo para o link), Reunião Studio, Produção, Voz, Comitê Mousik.
 - "Convidado" (quem vem; vários separados por vírgula) e "Assunto": o app sugere os nomes já usados
-  para não duplicar. Aba "Contatos": quantas reuniões CONCLUÍDAS (confirmadas e que já
+  para não duplicar. Aba "Histórico de contatos": busca por convidado ou assunto, filtros de ano e mês, e visões por convidado, por assunto e por mês com quantas reuniões CONCLUÍDAS (confirmadas e que já
   aconteceram) com cada convidado no ano, filtrando por assunto, e vice-versa.
 - Editar: toque no compromisso (ou em "✎ Editar").
 - iPhone/iCloud AUTOMÁTICO: no menu, "🍎 Sincronizar com iPhone" mostra o link

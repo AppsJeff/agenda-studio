@@ -993,3 +993,31 @@ body {
 @media (max-width: 860px) {
   .rel-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- Histórico de contatos ---------- */
+.rel-filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rel-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.rel-tile {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+  padding: 14px; display: flex; flex-direction: column; gap: 2px;
+}
+.rel-tile span { font-family: Georgia, serif; font-size: 30px; line-height: 1; }
+.rel-tile small { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.rel-busca-wrap { margin: 6px 0 12px; }
+#rel-busca {
+  width: 100%; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  font-family: inherit; font-size: 16px; outline: none;
+}
+#rel-busca:focus { border-color: var(--muted); }
+.rel-n { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rel-n small { font-family: inherit; font-size: 8px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.rel-tipo { font-size: 9px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+.rel-bar { display: block; height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.rel-bar span { display: block; height: 100%; background: var(--text); border-radius: 2px; }
+.rel-vazio { font-size: 13px; color: var(--muted); }
+@media (max-width: 860px) {
+  .rel-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-tile span { font-size: 24px; }
+}
+@media (max-width: 860px) { .nav-extra { display: none; } }

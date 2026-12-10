@@ -47,7 +47,7 @@ const TITULOS = {
   mes: ["Mês", "Visão do mês"],
   proximos: ["Próximos", "Próximos compromissos"],
   painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
-  contatos: ["Contatos", "Com quem nos reunimos e sobre o quê"],
+  contatos: ["Histórico de contatos", "Com quem nos reunimos e sobre o quê"],
 };
 
 const DEMO = typeof firebase === "undefined" ||
@@ -60,7 +60,7 @@ let state = {
   eventos: [],         // compromissos que eu posso ver
   ocupados: [],        // horários ocupados de todos (sem detalhes)
   nomes: [],           // contatos e assuntos já usados pela equipe
-  rel: { ano: String(new Date().getFullYear()), com: "", assunto: "", equipe: "", modo: "pessoa", aberto: "" },
+  rel: { ano: String(new Date().getFullYear()), mes: "", equipe: "", modo: "pessoa", aberto: "", busca: "" },
   semanaRef: new Date(),
   mesRef: new Date(),
   filtro: "",          // chave de pessoa ou ""
@@ -423,7 +423,7 @@ function render() {
   if (state.tab === "semana") c.innerHTML = renderFiltro() + renderSemana();
   if (state.tab === "mes") c.innerHTML = renderFiltro() + renderMes();
   if (state.tab === "proximos") c.innerHTML = renderFiltro() + renderProximos();
-  if (state.tab === "contatos") c.innerHTML = renderContatos();
+  if (state.tab === "contatos") c.innerHTML = renderHistorico();
 }
 
 function renderFiltro() {
@@ -640,7 +640,7 @@ function renderPainel() {
 }
 
 
-/* ---------------------- CONTATOS (com quem e sobre o quê) ---------------------- */
+/* ---------------------- HISTÓRICO DE CONTATOS ---------------------- */
 // Contam só as reuniões CONCLUÍDAS: confirmadas e que já terminaram.
 
 function concluida(e) {
@@ -649,91 +649,158 @@ function concluida(e) {
   if (e.data < hoje) return true;
   if (e.data > hoje || !e.inicio) return false;
   const agora = new Date();
-  const fim = e.fim || e.inicio;
-  return paraMin(fim) <= agora.getHours() * 60 + agora.getMinutes();
+  return paraMin(e.fim || e.inicio) <= agora.getHours() * 60 + agora.getMinutes();
 }
 
-function renderContatos() {
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const SEM_CONV = "(sem convidado informado)";
+const SEM_ASS = "(sem assunto)";
+
+// Reuniões que entram no histórico, de acordo com ano / mês / pessoa da equipe
+function reunioesDoHistorico() {
   const r = state.rel;
-  const todas = state.eventos.filter(concluida);
-  const anos = [...new Set([String(new Date().getFullYear()), ...todas.map((e) => e.data.slice(0, 4))])].sort().reverse();
-  let lista = todas.filter((e) => e.data.startsWith(r.ano));
+  let lista = state.eventos.filter(concluida).filter((e) => e.data.startsWith(r.ano));
+  if (r.mes) lista = lista.filter((e) => e.data.slice(5, 7) === r.mes);
   if (r.equipe) lista = lista.filter((e) => e.participantes.includes(r.equipe));
+  return ordenar(lista).reverse(); // mais recentes primeiro
+}
 
-  // Opções dos filtros (a partir das reuniões do ano)
-  const contatosAno = [...new Map(lista.flatMap((e) => comDe(e)).map((n) => [chaveNome(n), n])).values()].sort((a, b) => a.localeCompare(b, "pt"));
-  const assuntosAno = [...new Map(lista.filter((e) => e.titulo).map((e) => [chaveNome(e.titulo), e.titulo])).values()].sort((a, b) => a.localeCompare(b, "pt"));
-
-  if (r.com) lista = lista.filter((e) => comDe(e).some((n) => chaveNome(n) === r.com));
-  if (r.assunto) lista = lista.filter((e) => chaveNome(e.titulo) === r.assunto);
-
-  // Agrupa por pessoa/instituição ou por assunto
+// Agrupa as reuniões por convidado, assunto ou mês
+function agrupar(lista, modo) {
   const grupos = new Map();
   lista.forEach((e) => {
-    const chaves = r.modo === "pessoa"
-      ? (comDe(e).length ? comDe(e) : ["(sem convidado informado)"])
-      : [e.titulo || "(sem assunto)"];
-    chaves.forEach((nome) => {
-      const k = chaveNome(nome) || nome;
-      if (!grupos.has(k)) grupos.set(k, { nome, itens: [] });
+    let nomes;
+    if (modo === "pessoa") nomes = comDe(e).length ? comDe(e) : [SEM_CONV];
+    else if (modo === "assunto") nomes = [e.titulo || SEM_ASS];
+    else nomes = [e.data.slice(0, 7)];
+    nomes.forEach((nome) => {
+      const k = modo === "mes" ? nome : (chaveNome(nome) || nome);
+      if (!grupos.has(k)) grupos.set(k, { k, nome, modo, itens: [] });
       grupos.get(k).itens.push(e);
     });
   });
-  const ranking = [...grupos.entries()]
-    .map(([k, g]) => ({ k, ...g, itens: ordenar(g.itens).reverse() }))
-    .sort((a, b) => (a.nome.startsWith("(") ? 1 : 0) - (b.nome.startsWith("(") ? 1 : 0)
-      || b.itens.length - a.itens.length || a.nome.localeCompare(b.nome, "pt"));
+  return [...grupos.values()];
+}
 
-  const nReais = ranking.filter((g) => !g.nome.startsWith("(")).length;
+// Conta o "outro lado": de um convidado → assuntos; de um assunto → convidados
+function detalhar(g) {
+  const conta = new Map();
+  g.itens.forEach((e) => {
+    const nomes = g.modo === "pessoa" ? [e.titulo].filter(Boolean)
+      : g.modo === "assunto" ? comDe(e)
+      : comDe(e);
+    nomes.forEach((n) => { const k = chaveNome(n); conta.set(k, { n, c: (conta.get(k)?.c || 0) + 1 }); });
+  });
+  return [...conta.values()].sort((a, b) => b.c - a.c || a.n.localeCompare(b.n, "pt"));
+}
+
+function nomeDoMes(ym) {
+  const [y, m] = ym.split("-");
+  const n = MESES[Number(m) - 1];
+  return n[0].toUpperCase() + n.slice(1) + " " + y;
+}
+
+function cartaoGrupo(g, maxN) {
+  const aberto = state.rel.aberto === g.modo + ":" + g.k;
+  const det = detalhar(g);
+  const qtd = g.itens.length;
+  const ultima = g.itens[0];
+  const rotulo = g.modo === "pessoa" ? "Convidado" : g.modo === "assunto" ? "Assunto" : "Mês";
+  const titulo = g.modo === "mes" ? nomeDoMes(g.nome) : g.nome;
+  let sub;
+  if (g.modo === "pessoa") sub = det.length === 1 ? "1 assunto" : `${det.length} assuntos diferentes`;
+  else if (g.modo === "assunto") sub = det.length === 1 ? "1 convidado" : `${det.length} convidados diferentes`;
+  else {
+    const na = new Set(g.itens.map((e) => chaveNome(e.titulo)).filter(Boolean)).size;
+    sub = `${det.length} ${det.length === 1 ? "convidado" : "convidados"} · ${na} ${na === 1 ? "assunto" : "assuntos"}`;
+  }
+  const barra = maxN ? `<span class="rel-bar"><span style="width:${Math.max(4, (qtd / maxN) * 100)}%"></span></span>` : "";
+  return `
+    <div class="rel-row ${aberto ? "aberto" : ""}">
+      <button class="rel-head" data-rel-abrir="${esc(g.modo + ":" + g.k)}">
+        <span class="rel-n">${qtd}<small>${qtd === 1 ? "reunião" : "reuniões"}</small></span>
+        <span class="rel-info">
+          <span class="rel-tipo">${rotulo}</span>
+          <span class="rel-nome">${esc(titulo)}</span>
+          <span class="rel-sub">${sub}${g.modo !== "mes" ? ` · última em ${dataBonita(ultima.data)}/${ultima.data.slice(2, 4)}` : ""}</span>
+          ${barra}
+          ${det.length ? `<span class="rel-sec">${det.slice(0, aberto ? 50 : 4).map((x) =>
+            `<span class="pill">${esc(x.n)}${x.c > 1 ? ` ×${x.c}` : ""}</span>`).join("")}${!aberto && det.length > 4 ? `<span class="pill">+${det.length - 4}</span>` : ""}</span>` : ""}
+        </span>
+        <span class="rel-seta">${aberto ? "▴" : "▾"}</span>
+      </button>
+      ${aberto ? `<div class="rel-lista">${g.itens.map((e) => `
+        <button class="rel-item" data-ev="${e.id}">
+          <span class="rel-data">${dataBonita(e.data)}/${e.data.slice(2, 4)}</span>
+          <span class="rel-det">
+            <b>${esc(e.titulo || nomeTipo(e) || "Compromisso")}</b>
+            <span>${[nomeTipo(e), comDe(e).join(", "), e.participantes.filter((k) => !PESSOA[k]?.sempre).map((k) => PESSOA[k]?.nome).join(", ")].filter(Boolean).map(esc).join(" · ")}</span>
+          </span>
+        </button>`).join("")}</div>` : ""}
+    </div>`;
+}
+
+// Lista de resultados (busca ou ranking) — atualizada sozinha ao digitar, sem perder o teclado
+function resultadosHistorico() {
+  const r = state.rel;
+  const lista = reunioesDoHistorico();
+  const busca = chaveNome(r.busca);
+  if (!lista.length) {
+    return `<div class="empty-state"><p>Nenhuma reunião concluída nesse período</p><p>Contam só compromissos confirmados que já aconteceram. Preencha "Convidado" e "Assunto" ao marcar.</p></div>`;
+  }
+  if (busca) {
+    const achados = [...agrupar(lista, "pessoa"), ...agrupar(lista, "assunto")]
+      .filter((g) => !g.nome.startsWith("(") && chaveNome(g.nome).includes(busca))
+      .sort((a, b) => b.itens.length - a.itens.length);
+    if (!achados.length) return `<p class="rel-vazio">Nada encontrado para “${esc(r.busca)}” nesse período.</p>`;
+    return `<p class="rel-resumo">${achados.length} ${achados.length === 1 ? "resultado" : "resultados"} para “${esc(r.busca)}”</p>` +
+      achados.map((g) => cartaoGrupo(g)).join("");
+  }
+  let grupos = agrupar(lista, r.modo);
+  if (r.modo === "mes") grupos.sort((a, b) => b.k.localeCompare(a.k));
+  else grupos.sort((a, b) => (a.nome.startsWith("(") ? 1 : 0) - (b.nome.startsWith("(") ? 1 : 0)
+    || b.itens.length - a.itens.length || a.nome.localeCompare(b.nome, "pt"));
+  const maxN = Math.max(...grupos.map((g) => g.itens.length));
+  return grupos.map((g) => cartaoGrupo(g, maxN)).join("");
+}
+
+function renderHistorico() {
+  const r = state.rel;
+  const todas = state.eventos.filter(concluida);
+  const anos = [...new Set([String(new Date().getFullYear()), ...todas.map((e) => e.data.slice(0, 4))])].sort().reverse();
+  const lista = reunioesDoHistorico();
+  const nConv = new Set(lista.flatMap((e) => comDe(e)).map(chaveNome)).size;
+  const nAss = new Set(lista.map((e) => chaveNome(e.titulo)).filter(Boolean)).size;
   const opt = (v, txt, sel) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(txt)}</option>`;
   const ehVanessa = PESSOA[state.me]?.sempre;
-
-  const linhas = ranking.map((g) => {
-    const aberto = r.aberto === g.k;
-    // resumo secundário: principais assuntos (ou pessoas)
-    const sec = new Map();
-    g.itens.forEach((e) => (r.modo === "pessoa" ? [e.titulo].filter(Boolean) : comDe(e)).forEach((n) => {
-      const k2 = chaveNome(n); sec.set(k2, { n, c: (sec.get(k2)?.c || 0) + 1 });
-    }));
-    const secTop = [...sec.values()].sort((a, b) => b.c - a.c).slice(0, 3)
-      .map((x) => `<span class="pill">${esc(x.n)}${x.c > 1 ? ` ×${x.c}` : ""}</span>`).join("");
-    const ultima = g.itens[0];
-    return `
-      <div class="rel-row ${aberto ? "aberto" : ""}">
-        <button class="rel-head" data-rel-abrir="${esc(g.k)}">
-          <span class="rel-n">${g.itens.length}</span>
-          <span class="rel-info">
-            <span class="rel-nome">${esc(g.nome)}</span>
-            <span class="rel-sub">${g.itens.length === 1 ? "1 reunião" : g.itens.length + " reuniões"} · última em ${dataBonita(ultima.data)}/${ultima.data.slice(0, 4)}</span>
-            ${secTop ? `<span class="rel-sec">${secTop}</span>` : ""}
-          </span>
-          <span class="rel-seta">${aberto ? "▴" : "▾"}</span>
-        </button>
-        ${aberto ? `<div class="rel-lista">${g.itens.map((e) => `
-          <button class="rel-item" data-ev="${e.id}">
-            <span class="rel-data">${dataBonita(e.data)}/${e.data.slice(2, 4)}</span>
-            <span class="rel-det">
-              <b>${esc(e.titulo || nomeTipo(e) || "Compromisso")}</b>
-              <span>${[nomeTipo(e), comDe(e).join(", "), e.participantes.filter((k) => !PESSOA[k]?.sempre).map((k) => PESSOA[k]?.nome).join(", ")].filter(Boolean).map(esc).join(" · ")}</span>
-            </span>
-          </button>`).join("")}</div>` : ""}
-      </div>`;
-  }).join("");
+  const periodo = (r.mes ? MESES[Number(r.mes) - 1] + " de " : "") + r.ano;
 
   return `
     <div class="rel-filtros">
       <label>Ano<select data-rel="ano">${anos.map((a) => opt(a, a, r.ano)).join("")}</select></label>
-      <label>Convidado<select data-rel="com">${opt("", "Todos", r.com)}${contatosAno.map((n) => opt(chaveNome(n), n, r.com)).join("")}</select></label>
-      <label>Assunto<select data-rel="assunto">${opt("", "Todos", r.assunto)}${assuntosAno.map((n) => opt(chaveNome(n), n, r.assunto)).join("")}</select></label>
+      <label>Mês<select data-rel="mes">${opt("", "Todos", r.mes)}${MESES.map((m, i) => opt(pad(i + 1), m[0].toUpperCase() + m.slice(1), r.mes)).join("")}</select></label>
       ${ehVanessa ? `<label>Da equipe<select data-rel="equipe">${opt("", "Todos", r.equipe)}${MARCAVEIS.map((p) => opt(p.chave, p.nome, r.equipe)).join("")}</select></label>` : ""}
     </div>
-    <div class="filter-bar chip-row">
+
+    <div class="rel-tiles">
+      <div class="rel-tile"><span>${lista.length}</span><small>${lista.length === 1 ? "reunião" : "reuniões"}</small></div>
+      <div class="rel-tile"><span>${nConv}</span><small>${nConv === 1 ? "convidado" : "convidados"}</small></div>
+      <div class="rel-tile"><span>${nAss}</span><small>${nAss === 1 ? "assunto" : "assuntos"}</small></div>
+    </div>
+    <p class="rel-resumo">Reuniões concluídas em ${periodo}${ehVanessa && !r.equipe ? " · equipe toda" : r.equipe ? " · " + PESSOA[r.equipe].nome : ""}</p>
+
+    <div class="rel-busca-wrap">
+      <input id="rel-busca" type="search" autocomplete="off" placeholder="🔎 Pesquisar convidado ou assunto" value="${esc(r.busca)}" />
+    </div>
+
+    <div id="rel-modos" class="filter-bar chip-row ${r.busca ? "hidden" : ""}">
       <button class="chip ${r.modo === "pessoa" ? "on" : ""}" data-rel-modo="pessoa" style="--c:#F3F3F1">Por convidado</button>
       <button class="chip ${r.modo === "assunto" ? "on" : ""}" data-rel-modo="assunto" style="--c:#F3F3F1">Por assunto</button>
+      <button class="chip ${r.modo === "mes" ? "on" : ""}" data-rel-modo="mes" style="--c:#F3F3F1">Por mês</button>
     </div>
-    <p class="rel-resumo"><b>${lista.length}</b> ${lista.length === 1 ? "reunião concluída" : "reuniões concluídas"} em ${r.ano} · <b>${nReais}</b> ${r.modo === "pessoa" ? (nReais === 1 ? "convidado" : "convidados") : (nReais === 1 ? "assunto" : "assuntos")}</p>
-    ${ranking.length ? linhas : `<div class="empty-state"><p>Nenhuma reunião concluída com esses filtros</p><p>Contam só compromissos confirmados que já aconteceram. Preencha "Convidado" e "Assunto" ao marcar.</p></div>`}
-    <p class="field-hint" style="margin-top:14px">${ehVanessa ? "Você vê as reuniões de toda a equipe." : "Contam as reuniões concluídas em que você participou."}</p>`;
+
+    <div id="rel-res">${resultadosHistorico()}</div>
+    <p class="field-hint" style="margin-top:14px">${ehVanessa ? "Você vê as reuniões de toda a equipe." : "Contam as reuniões concluídas em que você participou."} Toque num item para ver as reuniões.</p>`;
 }
 
 /* ---------------------- CLIQUES NO CONTEÚDO ---------------------- */
@@ -768,6 +835,14 @@ document.getElementById("content").addEventListener("click", (ev) => {
   if (nav === "mes-next") state.mesRef = new Date(state.mesRef.getFullYear(), state.mesRef.getMonth() + 1, 1);
   if (nav === "mes-hoje") state.mesRef = new Date();
   render();
+});
+
+document.getElementById("content").addEventListener("input", (ev) => {
+  if (ev.target.id !== "rel-busca") return;
+  state.rel.busca = ev.target.value;
+  state.rel.aberto = "";
+  document.getElementById("rel-res").innerHTML = resultadosHistorico();
+  document.getElementById("rel-modos").classList.toggle("hidden", !!state.rel.busca.trim());
 });
 
 document.getElementById("content").addEventListener("change", (ev) => {
