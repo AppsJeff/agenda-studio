@@ -9,10 +9,14 @@ const PESSOAS = [
   { chave: "jeferson", nome: "Jeferson", cor: "#F3F3F1" },
   { chave: "john",      nome: "John",      cor: "#C4C4C0" },
   { chave: "umberto",  nome: "Umberto",  cor: "#9A9A96" },
-  { chave: "vanessa",   nome: "Vanessa",   cor: "#6E6E6A", sempre: true },
+  // Moderadores: veem TODOS os compromissos e têm o Painel.
+  // A Vanessa ainda entra automaticamente em todo compromisso (sempre: true).
+  { chave: "vanessa",   nome: "Vanessa",   cor: "#6E6E6A", sempre: true, moderador: true },
+  { chave: "gustavo",   nome: "Gustavo",   cor: "#8A8A86", moderador: true },
 ];
 const PESSOA = Object.fromEntries(PESSOAS.map((p) => [p.chave, p]));
-const MARCAVEIS = PESSOAS.filter((p) => !p.sempre); // os que podem ser marcados um a um
+const MARCAVEIS = PESSOAS.filter((p) => !p.moderador); // os que podem ser marcados um a um
+const ehModerador = (k) => !!PESSOA[k]?.moderador;
 
 // Tipos de compromisso (só a Reunião Externa pede endereço)
 const TIPOS = [
@@ -46,7 +50,7 @@ const TITULOS = {
   semana: ["Semana", "Compromissos da semana"],
   mes: ["Calendário", "Calendário do mês"],
   proximos: ["Próximos", "Próximos compromissos"],
-  painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
+  painel: ["Painel", "Agenda de todo mundo na semana"],
   contatos: ["Histórico de contatos", "Com quem nos reunimos e sobre o quê"],
 };
 
@@ -130,7 +134,7 @@ function resumoOcupado(e) {
     data: e.data,
     inicio: e.inicio || "",
     fim: e.fim || "",
-    pessoas: (e.participantes || []).filter((k) => PESSOA[k] && !PESSOA[k].sempre).sort(),
+    pessoas: (e.participantes || []).filter((k) => PESSOA[k] && !PESSOA[k]?.moderador).sort(),
   };
 }
 function ehTodos(e) { return MARCAVEIS.every((p) => e.participantes.includes(p.chave)); }
@@ -156,7 +160,7 @@ if (DEMO) {
   ];
   let ouvinte = null, ouvinteOc = null;
   const emitir = () => {
-    if (ouvinte) ouvinte(demoData.filter((e) => e.participantes.includes(state.me)));
+    if (ouvinte) ouvinte(demoData.filter((e) => ehModerador(state.me) || e.participantes.includes(state.me)));
     if (ouvinteOc) ouvinteOc(demoData.map((e) => ({ id: e.id, ...resumoOcupado(e) })));
   };
   let demoNomes = [
@@ -203,8 +207,11 @@ if (DEMO) {
     },
     listen(cb, cbOc) {
       this.stop();
-      unsub = db.collection("compromissos")
-        .where("participantes", "array-contains", state.me)
+      // Moderadores (Vanessa e Gustavo) veem todos; os outros, só onde estão marcados
+      const consulta = ehModerador(state.me)
+        ? db.collection("compromissos")
+        : db.collection("compromissos").where("participantes", "array-contains", state.me);
+      unsub = consulta
         .onSnapshot((snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
           (err) => { console.error(err); alert("Erro ao carregar a agenda: " + err.message); });
       // "Ocupado": só data, horário e quem — sem nenhum detalhe do compromisso
@@ -354,7 +361,7 @@ function entrarComo(chave, uid, dadosMembro) {
   state.uid = uid || "";
   state.icalToken = (dadosMembro && dadosMembro.icalToken) || "";
   state.filtro = "";
-  const ehVanessa = !!PESSOA[chave].sempre;
+  const ehVanessa = !!ehModerador(chave);
   document.getElementById("nav-painel").classList.toggle("hidden", !ehVanessa);
   state.tab = ehVanessa ? "painel" : "semana";
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
@@ -444,7 +451,7 @@ function renderFiltro() {
 function pessoasChips(e) {
   if (ehTodos(e)) return `<span class="pill pill-todos">Todos</span>`;
   return e.participantes
-    .filter((k) => PESSOA[k] && !PESSOA[k].sempre)
+    .filter((k) => PESSOA[k] && !PESSOA[k]?.moderador)
     .map((k) => `<span class="pill" style="color:${PESSOA[k].cor};border:1px solid ${PESSOA[k].cor}55">${PESSOA[k].nome}</span>`)
     .join("");
 }
@@ -465,7 +472,7 @@ function linkSeguro(l) {
 }
 
 function eventCard(e, mostrarData = false) {
-  const meu = e.participantes.includes(state.me) && !PESSOA[state.me].sempre;
+  const meu = e.participantes.includes(state.me) && !ehModerador(state.me);
   const end = e.endereco || e.local;
   return `
     <div class="ev-card ${meu ? "mine" : ""} ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" role="button" tabindex="0">
@@ -662,7 +669,7 @@ function renderPainel() {
       ${colunas.map((c) => `<div class="pn-head" style="color:${c.cor}">${c.nome}</div>`).join("")}
       ${linhas}
     </div>
-    <p class="field-hint" style="margin-top:12px">Toque no + da coluna para marcar direto para aquela pessoa. Você entra automaticamente em todos.</p>`;
+    <p class="field-hint" style="margin-top:12px">Toque no + da coluna para marcar direto para aquela pessoa. A Vanessa entra automaticamente em todos; você e o outro moderador veem tudo.</p>`;
 }
 
 
@@ -760,7 +767,7 @@ function cartaoGrupo(g, maxN) {
           <span class="rel-data">${dataBonita(e.data)}/${e.data.slice(2, 4)}</span>
           <span class="rel-det">
             <b>${esc(e.titulo || nomeTipo(e) || "Compromisso")}</b>
-            <span>${[nomeTipo(e), comDe(e).join(", "), e.participantes.filter((k) => !PESSOA[k]?.sempre).map((k) => PESSOA[k]?.nome).join(", ")].filter(Boolean).map(esc).join(" · ")}</span>
+            <span>${[nomeTipo(e), comDe(e).join(", "), e.participantes.filter((k) => !PESSOA[k]?.moderador).map((k) => PESSOA[k]?.nome).join(", ")].filter(Boolean).map(esc).join(" · ")}</span>
           </span>
         </button>`).join("")}</div>` : ""}
     </div>`;
@@ -798,7 +805,7 @@ function renderHistorico() {
   const nConv = new Set(lista.flatMap((e) => comDe(e)).map(chaveNome)).size;
   const nAss = new Set(lista.map((e) => chaveNome(e.titulo)).filter(Boolean)).size;
   const opt = (v, txt, sel) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(txt)}</option>`;
-  const ehVanessa = PESSOA[state.me]?.sempre;
+  const ehVanessa = ehModerador(state.me);
   const periodo = (r.mes ? MESES[Number(r.mes) - 1] + " de " : "") + r.ano;
 
   return `
@@ -905,8 +912,8 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   esconderSugestoes();
   $("e-obs").value = e?.obs || "";
   // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
-  const inicial = e ? e.participantes : (pessoasPadrao || (PESSOA[state.me].sempre ? [] : [state.me]));
-  state.draftPessoas = new Set(inicial.filter((k) => PESSOA[k] && !PESSOA[k].sempre));
+  const inicial = e ? e.participantes : (pessoasPadrao || (ehModerador(state.me) ? [] : [state.me]));
+  state.draftPessoas = new Set(inicial.filter((k) => PESSOA[k] && !PESSOA[k]?.moderador));
   $("e-audit").textContent = e
     ? [e.criadoPor && `Criado por ${e.criadoPor}`, e.atualizadoPor && `última edição: ${e.atualizadoPor}`].filter(Boolean).join(" · ")
     : "";
@@ -933,7 +940,7 @@ function renderAgendaDia() {
   const itens = [
     ...state.eventos
       .filter((e) => e.data === data && e.id !== state.editingId)
-      .map((e) => ({ inicio: e.inicio || "", fim: e.fim || "", pessoas: e.participantes.filter((k) => quem.includes(k) && !PESSOA[k]?.sempre) })),
+      .map((e) => ({ inicio: e.inicio || "", fim: e.fim || "", pessoas: e.participantes.filter((k) => quem.includes(k) && !PESSOA[k]?.moderador) })),
     ...ocupadosDoDia(data, quem).filter((o) => o.id !== state.editingId),
   ].filter((o) => o.pessoas.length)
    .sort((a, b) => (a.inicio || "").localeCompare(b.inicio || ""));
@@ -963,11 +970,11 @@ function renderChipsModal() {
   if (!state.draftPessoas.size) {
     hint.textContent = "Marque pelo menos uma pessoa (ou Todos).";
     hint.className = "field-hint warn";
-  } else if (!PESSOA[state.me].sempre && !state.draftPessoas.has(state.me)) {
+  } else if (!ehModerador(state.me) && !state.draftPessoas.has(state.me)) {
     hint.textContent = "Você não está marcado: depois de salvar, esse compromisso some da sua agenda.";
     hint.className = "field-hint warn";
   } else {
-    hint.textContent = "Só as pessoas marcadas (e a Vanessa) vão ver esse compromisso.";
+    hint.textContent = "Só as pessoas marcadas e os moderadores (Vanessa e Gustavo) vão ver esse compromisso.";
     hint.className = "field-hint";
   }
   renderAgendaDia();

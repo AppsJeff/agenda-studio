@@ -12,7 +12,8 @@ const crypto = require("crypto");
 admin.initializeApp();
 const db = admin.firestore();
 
-const NOMES = { jeferson: "Jeferson", john: "John", umberto: "Umberto", vanessa: "Vanessa" };
+const NOMES = { jeferson: "Jeferson", john: "John", umberto: "Umberto", vanessa: "Vanessa", gustavo: "Gustavo" };
+const MODERADORES = ["vanessa", "gustavo"]; // recebem todos os compromissos
 const TIPOS = {
   externa: "Reunião Externa",
   online: "Reunião Online",
@@ -65,7 +66,7 @@ function evento(id, e, agora) {
   const com = Array.isArray(e.com) && e.com.length ? ` (${e.com.join(", ")})` : "";
   const base = (e.titulo ? (tipo ? `${tipo} — ${e.titulo}` : e.titulo) : (tipo || "Compromisso")) + com;
   const titulo = confirmado ? base : `(A confirmar) ${base}`;
-  const quem = (e.participantes || []).map((k) => NOMES[k]).filter(Boolean).join(", ");
+  const quem = (e.participantes || []).filter((k) => !MODERADORES.includes(k)).map((k) => NOMES[k]).filter(Boolean).join(", ");
   const link = /^https?:\/\//i.test(e.link || "") ? e.link : "";
   const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, (e.com || []).length && `Convidado: ${e.com.join(", ")}`, link && `Link: ${link}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
 
@@ -111,7 +112,9 @@ exports.ical = onRequest({ region: "southamerica-east1", maxInstances: 2 }, asyn
 
     // Compromissos da pessoa, a partir de 60 dias atrás
     const limite = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
-    const snap = await db.collection("compromissos").where("participantes", "array-contains", chave).get();
+    const snap = MODERADORES.includes(chave)
+      ? await db.collection("compromissos").where("data", ">=", limite).get()
+      : await db.collection("compromissos").where("participantes", "array-contains", chave).get();
 
     const agora = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
     const linhas = [

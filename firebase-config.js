@@ -21,4 +21,5 @@ const EMAILS = {
   john: "joaogloria.com@icloud.com",
   umberto: "umbertotavares@me.com",
   vanessa: "vanessa.manhold1@gmail.com",
+  gustavo: "",
 };

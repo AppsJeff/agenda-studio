@@ -7,9 +7,13 @@ service cloud.firestore {
       return request.auth != null &&
         exists(/databases/$(database)/documents/membro/$(request.auth.uid));
     }
-    // Chave da pessoa logada: jeferson, john, umberto ou vanessa
+    // Chave da pessoa logada: jeferson, john, umberto, vanessa ou gustavo
     function minhaChave() {
       return get(/databases/$(database)/documents/membro/$(request.auth.uid)).data.chave;
+    }
+    // Moderadores veem e podem mexer em todos os compromissos
+    function moderador() {
+      return minhaChave() in ['vanessa', 'gustavo'];
     }
 
     // Cadastro das pessoas (crie pelo console do Firebase).
@@ -27,13 +31,14 @@ service cloud.firestore {
     // Compromissos: só quem está marcado consegue ver, editar ou excluir.
     // A Vanessa precisa estar em TODOS os compromissos.
     match /compromissos/{id} {
-      allow read, delete: if cadastrado() && minhaChave() in resource.data.participantes;
+      allow read, delete: if cadastrado()
+        && (moderador() || minhaChave() in resource.data.participantes);
       allow create: if cadastrado()
         && request.resource.data.tipo is string
         && request.resource.data.data is string
         && 'vanessa' in request.resource.data.participantes;
       allow update: if cadastrado()
-        && minhaChave() in resource.data.participantes
+        && (moderador() || minhaChave() in resource.data.participantes)
         && request.resource.data.tipo is string
         && 'vanessa' in request.resource.data.participantes;
     }
@@ -48,11 +53,13 @@ service cloud.firestore {
         && request.resource.data.data is string
         && request.resource.data.pessoas is list
         && existsAfter(/databases/$(database)/documents/compromissos/$(id))
-        && (minhaChave() in getAfter(/databases/$(database)/documents/compromissos/$(id)).data.participantes
+        && (moderador()
+            || minhaChave() in getAfter(/databases/$(database)/documents/compromissos/$(id)).data.participantes
             || (exists(/databases/$(database)/documents/compromissos/$(id))
                 && minhaChave() in get(/databases/$(database)/documents/compromissos/$(id)).data.participantes));
       allow delete: if cadastrado()
         && (!existsAfter(/databases/$(database)/documents/compromissos/$(id))
+            || moderador()
             || minhaChave() in get(/databases/$(database)/documents/compromissos/$(id)).data.participantes);
     }
 

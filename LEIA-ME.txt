@@ -9,7 +9,8 @@ App separado: repositório e projeto Firebase PRÓPRIOS (não usar os do app de 
 - Cada pessoa só vê os compromissos em que foi marcada (garantido pelo Firebase).
   Dos compromissos dos outros, aparece só uma barra "🔒 Umberto · ocupado 14:00–16:00",
   sem nenhum detalhe. Ao marcar, o formulário avisa se alguém já está ocupado no horário.
-- A Vanessa entra automaticamente em todos e tem a aba "Painel da Vanessa".
+- Moderadores (Vanessa e Gustavo) veem todos os compromissos e têm a aba "Painel".
+  A Vanessa também entra automaticamente em todo compromisso.
 - Tipos: Reunião Externa (pede endereço), Reunião Online (campo para o link), Reunião Studio, Produção, Voz, Comitê Mousik.
 - "Convidado" (quem vem; vários separados por vírgula) e "Assunto": o app sugere os nomes já usados
   para não duplicar. Aba "Histórico de contatos": busca por convidado ou assunto, filtros de ano e mês, e visões por convidado, por assunto e por mês com quantas reuniões CONCLUÍDAS (confirmadas e que já
