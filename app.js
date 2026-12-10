@@ -47,7 +47,7 @@ const TITULOS = {
   mes: ["Mês", "Visão do mês"],
   proximos: ["Próximos", "Próximos compromissos"],
   painel: ["Painel da Vanessa", "Agenda de todo mundo na semana"],
-  contatos: ["Contatos", "Com quem e sobre o quê nos reunimos"],
+  contatos: ["Contatos", "Com quem nos reunimos e sobre o quê"],
 };
 
 const DEMO = typeof firebase === "undefined" ||
@@ -60,7 +60,6 @@ let state = {
   eventos: [],         // compromissos que eu posso ver
   ocupados: [],        // horários ocupados de todos (sem detalhes)
   nomes: [],           // contatos e assuntos já usados pela equipe
-  draftCom: [],        // "Com quem" do compromisso sendo editado
   rel: { ano: String(new Date().getFullYear()), com: "", assunto: "", equipe: "", modo: "pessoa", aberto: "" },
   semanaRef: new Date(),
   mesRef: new Date(),
@@ -672,7 +671,7 @@ function renderContatos() {
   const grupos = new Map();
   lista.forEach((e) => {
     const chaves = r.modo === "pessoa"
-      ? (comDe(e).length ? comDe(e) : ["(sem contato informado)"])
+      ? (comDe(e).length ? comDe(e) : ["(sem convidado informado)"])
       : [e.titulo || "(sem assunto)"];
     chaves.forEach((nome) => {
       const k = chaveNome(nome) || nome;
@@ -724,16 +723,16 @@ function renderContatos() {
   return `
     <div class="rel-filtros">
       <label>Ano<select data-rel="ano">${anos.map((a) => opt(a, a, r.ano)).join("")}</select></label>
-      <label>Com quem<select data-rel="com">${opt("", "Todos", r.com)}${contatosAno.map((n) => opt(chaveNome(n), n, r.com)).join("")}</select></label>
+      <label>Convidado<select data-rel="com">${opt("", "Todos", r.com)}${contatosAno.map((n) => opt(chaveNome(n), n, r.com)).join("")}</select></label>
       <label>Assunto<select data-rel="assunto">${opt("", "Todos", r.assunto)}${assuntosAno.map((n) => opt(chaveNome(n), n, r.assunto)).join("")}</select></label>
       ${ehVanessa ? `<label>Da equipe<select data-rel="equipe">${opt("", "Todos", r.equipe)}${MARCAVEIS.map((p) => opt(p.chave, p.nome, r.equipe)).join("")}</select></label>` : ""}
     </div>
     <div class="filter-bar chip-row">
-      <button class="chip ${r.modo === "pessoa" ? "on" : ""}" data-rel-modo="pessoa" style="--c:#F3F3F1">Por pessoa / instituição</button>
+      <button class="chip ${r.modo === "pessoa" ? "on" : ""}" data-rel-modo="pessoa" style="--c:#F3F3F1">Por convidado</button>
       <button class="chip ${r.modo === "assunto" ? "on" : ""}" data-rel-modo="assunto" style="--c:#F3F3F1">Por assunto</button>
     </div>
-    <p class="rel-resumo"><b>${lista.length}</b> ${lista.length === 1 ? "reunião concluída" : "reuniões concluídas"} em ${r.ano} · <b>${nReais}</b> ${r.modo === "pessoa" ? (nReais === 1 ? "contato" : "contatos") : (nReais === 1 ? "assunto" : "assuntos")}</p>
-    ${ranking.length ? linhas : `<div class="empty-state"><p>Nenhuma reunião concluída com esses filtros</p><p>Contam só compromissos confirmados que já aconteceram. Preencha "Com quem" e "Assunto" ao marcar.</p></div>`}
+    <p class="rel-resumo"><b>${lista.length}</b> ${lista.length === 1 ? "reunião concluída" : "reuniões concluídas"} em ${r.ano} · <b>${nReais}</b> ${r.modo === "pessoa" ? (nReais === 1 ? "convidado" : "convidados") : (nReais === 1 ? "assunto" : "assuntos")}</p>
+    ${ranking.length ? linhas : `<div class="empty-state"><p>Nenhuma reunião concluída com esses filtros</p><p>Contam só compromissos confirmados que já aconteceram. Preencha "Convidado" e "Assunto" ao marcar.</p></div>`}
     <p class="field-hint" style="margin-top:14px">${ehVanessa ? "Você vê as reuniões de toda a equipe." : "Contam as reuniões concluídas em que você participou."}</p>`;
 }
 
@@ -798,9 +797,7 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   state.draftStatus = e?.status || "";
   $("e-endereco").value = e?.endereco || e?.local || "";
   $("e-link").value = e?.link || "";
-  state.draftCom = Array.isArray(e?.com) ? [...e.com] : [];
-  $("e-com").value = "";
-  renderComChips();
+  $("e-com").value = comDe(e || {}).join(", ");
   esconderSugestoes();
   $("e-obs").value = e?.obs || "";
   // Novo compromisso já vem marcado com quem está criando (se não for a Vanessa)
@@ -886,18 +883,9 @@ $("e-pessoas").addEventListener("click", (ev) => {
 
 /* ----- "Com quem" (vários) e "Assunto", com sugestões do que a equipe já usou ----- */
 
-function renderComChips() {
-  $("e-com-chips").innerHTML = state.draftCom.map((n, i) =>
-    `<span class="chip on com-chip" style="--c:#F3F3F1">${esc(n)}<button type="button" class="com-x" data-rm="${i}" aria-label="Remover ${esc(n)}">×</button></span>`).join("");
-}
-function adicionarCom(nome) {
-  const n = nomeOficial("contato", nome);
-  if (!n) return;
-  if (!state.draftCom.some((x) => chaveNome(x) === chaveNome(n))) state.draftCom.push(n);
-  $("e-com").value = "";
-  renderComChips();
-  esconderSugestoes();
-}
+// "Convidado": texto livre; vários separados por vírgula
+const partesCom = (txt) => String(txt || "").split(",").map(limparNome).filter(Boolean);
+
 function sugestoes(tipo, texto, excluir = []) {
   const k = chaveNome(texto);
   if (!k) return [];
@@ -918,21 +906,21 @@ function esconderSugestoes() {
   ["e-com-sug", "e-titulo-sug"].forEach((id) => { $(id).classList.add("hidden"); $(id).innerHTML = ""; });
 }
 
-$("e-com").addEventListener("input", () =>
-  mostrarSugestoes("e-com-sug", sugestoes("contato", $("e-com").value, state.draftCom), "data-sug-com"));
-$("e-com").addEventListener("keydown", (ev) => {
-  if (ev.key === "Enter" || ev.key === ",") { ev.preventDefault(); adicionarCom($("e-com").value); }
+// Sugere nomes já usados para o nome que está sendo digitado (o último depois da vírgula)
+$("e-com").addEventListener("input", () => {
+  const partes = $("e-com").value.split(",");
+  const atual = partes[partes.length - 1];
+  const ja = partes.slice(0, -1);
+  mostrarSugestoes("e-com-sug", sugestoes("contato", atual, ja).filter((n) => n !== limparNome(atual)), "data-sug-com");
 });
-$("e-com-add").addEventListener("click", () => adicionarCom($("e-com").value));
 $("e-com-sug").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-sug-com]");
-  if (b) adicionarCom(b.getAttribute("data-sug-com"));
-});
-$("e-com-chips").addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-rm]");
   if (!b) return;
-  state.draftCom.splice(Number(b.dataset.rm), 1);
-  renderComChips();
+  const partes = $("e-com").value.split(",");
+  partes[partes.length - 1] = (partes.length > 1 ? " " : "") + b.getAttribute("data-sug-com");
+  $("e-com").value = partes.join(",");
+  esconderSugestoes();
+  $("e-com").focus();
 });
 $("e-titulo").addEventListener("input", () =>
   mostrarSugestoes("e-titulo-sug", sugestoes("assunto", $("e-titulo").value).filter((n) => n !== $("e-titulo").value), "data-sug-ass"));
@@ -996,8 +984,8 @@ $("save-ev-btn").addEventListener("click", async () => {
   if (inicio && fim && fim < inicio) return alert("O horário de fim está antes do início.");
 
   const participantes = [...state.draftPessoas, "vanessa"]; // Vanessa sempre junto
-  if ($("e-com").value.trim()) adicionarCom($("e-com").value); // nome digitado e não adicionado
-  const com = state.draftCom.map((n) => nomeOficial("contato", n));
+  // Convidados: usa a grafia já existente (se houver) e tira repetidos
+  const com = [...new Map(partesCom($("e-com").value).map((n) => nomeOficial("contato", n)).map((n) => [chaveNome(n), n])).values()];
   const assunto = titulo ? nomeOficial("assunto", titulo) : "";
   const dados = { status, tipo, com, titulo: assunto, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", link, local: "", obs: $("e-obs").value.trim(), participantes };
   const btn = $("save-ev-btn");
