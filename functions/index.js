@@ -67,7 +67,7 @@ function evento(id, e, agora) {
   const titulo = confirmado ? base : `(A confirmar) ${base}`;
   const quem = (e.participantes || []).map((k) => NOMES[k]).filter(Boolean).join(", ");
   const link = /^https?:\/\//i.test(e.link || "") ? e.link : "";
-  const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, (e.com || []).length && `Com: ${e.com.join(", ")}`, link && `Link: ${link}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
+  const desc = [confirmado ? "Situação: Confirmado" : "Situação: A confirmar", tipo && `Tipo: ${tipo}`, (e.com || []).length && `Convidado: ${e.com.join(", ")}`, link && `Link: ${link}`, `Quem vai: ${quem}`, e.obs].filter(Boolean).join("\n");
 
   const linhas = ["BEGIN:VEVENT", `UID:${id}@mousik-agenda`, `DTSTAMP:${agora}`];
   if (e.inicio) {
