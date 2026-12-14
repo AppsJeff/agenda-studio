@@ -1056,3 +1056,6 @@ body {
   }
   .cal-grande .cal-cell.sel { background: #222; }
 }
+.st-rep { border: 1px solid var(--line); color: var(--muted); }
+#e-repetir .chip, #e-escopo .chip { text-transform: none; letter-spacing: 0.02em; font-size: 12px; }
+#e-rep-hint, #e-escopo-hint { margin-top: 6px; }

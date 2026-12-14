@@ -64,6 +64,8 @@ let state = {
   eventos: [],         // compromissos que eu posso ver
   ocupados: [],        // horários ocupados de todos (sem detalhes)
   nomes: [],           // contatos e assuntos já usados pela equipe
+  rep: { modo: "nao", ate: "", dias: [] }, // repetição do compromisso novo
+  escopo: "este",      // ao editar um que se repete: "este" ou "proximos"
   rel: { ano: String(new Date().getFullYear()), mes: "", equipe: "", modo: "pessoa", aberto: "", busca: "" },
   semanaRef: new Date(),
   mesRef: new Date(),
@@ -182,6 +184,14 @@ if (DEMO) {
       emitir();
     },
     async remove(id) { demoData = demoData.filter((e) => e.id !== id); emitir(); },
+    async saveMany(itens) {
+      itens.forEach(({ id, data }, i) => {
+        if (id) demoData = demoData.map((e) => (e.id === id ? { ...e, ...data } : e));
+        else demoData.push({ id: "d" + Date.now() + "_" + i, ...data });
+      });
+      emitir();
+    },
+    async removeMany(ids) { demoData = demoData.filter((e) => !ids.includes(e.id)); emitir(); },
     sincronizarOcupado() {},
     stop() {},
   };
@@ -233,6 +243,27 @@ if (DEMO) {
       const lote = db.batch();
       lote.delete(db.collection("compromissos").doc(id));
       lote.delete(db.collection("ocupado").doc(id));
+      await lote.commit();
+    },
+    // Vários de uma vez (compromissos que se repetem). Tudo ou nada.
+    async saveMany(itens) {
+      const quem = PESSOA[state.me].nome;
+      const agora = firebase.firestore.FieldValue.serverTimestamp();
+      const lote = db.batch();
+      itens.forEach(({ id, data }) => {
+        const ref = id ? db.collection("compromissos").doc(id) : db.collection("compromissos").doc();
+        if (id) lote.update(ref, { ...data, atualizadoPor: quem, atualizadoEm: agora });
+        else lote.set(ref, { ...data, criadoPor: quem, criadoEm: agora, atualizadoPor: quem, atualizadoEm: agora });
+        lote.set(db.collection("ocupado").doc(ref.id), resumoOcupado(data));
+      });
+      await lote.commit();
+    },
+    async removeMany(ids) {
+      const lote = db.batch();
+      ids.forEach((id) => {
+        lote.delete(db.collection("compromissos").doc(id));
+        lote.delete(db.collection("ocupado").doc(id));
+      });
       await lote.commit();
     },
     // Compromissos antigos (de antes do "ocupado") ganham sua barra automaticamente
@@ -478,7 +509,7 @@ function eventCard(e, mostrarData = false) {
     <div class="ev-card ${meu ? "mine" : ""} ${statusDe(e) === "a_confirmar" ? "pendente" : ""}" data-ev="${e.id}" role="button" tabindex="0">
       <div class="ev-time">${mostrarData ? `<span class="ev-date">${dataBonita(e.data)}</span>` : ""}${horario(e)}</div>
       <div class="ev-main">
-        <div class="tags">${statusTag(e)}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
+        <div class="tags">${statusTag(e)}${e.serieId ? `<span class="st st-rep">🔁 Repete</span>` : ""}${nomeTipo(e) ? `<span class="tipo-tag">${nomeTipo(e)}</span>` : ""}</div>
         <p class="task-title">${esc(tituloDe(e))}</p>
         ${comDe(e).length ? `<p class="ev-com">👤 ${comDe(e).map(esc).join(" · ")}</p>` : ""}
         ${linkSeguro(e.link) ? `<a class="ev-link" href="${esc(linkSeguro(e.link))}" target="_blank" rel="noopener">🔗 Entrar na reunião</a>` : ""}
@@ -921,6 +952,15 @@ function abrirModal(e, dataPadrao, pessoasPadrao) {
   renderChipsModal();
   renderTiposModal();
   renderStatusModal();
+  // Repetir aparece só ao criar; ao editar um que se repete, aparece "Só este / Este e os próximos"
+  state.rep = { modo: "nao", ate: "", dias: [] };
+  state.escopo = "este";
+  $("e-ate").value = "";
+  $("e-dia-extra").value = "";
+  $("e-repetir-wrap").classList.toggle("hidden", !!e);
+  $("e-serie-wrap").classList.toggle("hidden", !(e && e.serieId));
+  if (!e) renderRepetir();
+  if (e && e.serieId) renderEscopo();
   $("ev-modal").classList.remove("hidden");
 }
 
@@ -1042,6 +1082,110 @@ $("e-titulo-sug").addEventListener("click", (ev) => {
   esconderSugestoes();
 });
 
+/* ----- Repetir: não repetir, toda semana, todo mês ou dias escolhidos ----- */
+
+const REPETIR = [
+  { id: "nao", nome: "Não repetir" },
+  { id: "semanal", nome: "Toda semana" },
+  { id: "mensal", nome: "Todo mês" },
+  { id: "dias", nome: "Escolher os dias" },
+];
+const MAX_REPETICOES = 60;
+
+function datasDaRepeticao(data) {
+  const r = state.rep;
+  if (!data) return [];
+  if (r.modo === "dias") return [...new Set([data, ...r.dias])].sort();
+  if (r.modo === "nao" || !r.ate || r.ate < data) return [data];
+  const lista = [];
+  const base = parseYmd(data);
+  for (let k = 0; lista.length <= MAX_REPETICOES; k++) {
+    let d;
+    if (r.modo === "semanal") d = addDays(base, 7 * k);
+    else {
+      // todo mês no mesmo dia (se o mês não tiver esse dia, usa o último dia do mês)
+      const ultimo = new Date(base.getFullYear(), base.getMonth() + k + 1, 0).getDate();
+      d = new Date(base.getFullYear(), base.getMonth() + k, Math.min(base.getDate(), ultimo));
+    }
+    const ds = ymd(d);
+    if (ds > r.ate) break;
+    lista.push(ds);
+  }
+  return lista;
+}
+
+function renderRepetir() {
+  const r = state.rep;
+  $("e-repetir").innerHTML = REPETIR.map((o) =>
+    `<button type="button" class="chip ${r.modo === o.id ? "on" : ""}" data-rep="${o.id}" style="--c:#F3F3F1">${o.id !== "nao" ? "🔁 " : ""}${o.nome}</button>`).join("");
+  $("e-ate-wrap").classList.toggle("hidden", !(r.modo === "semanal" || r.modo === "mensal"));
+  $("e-dias-wrap").classList.toggle("hidden", r.modo !== "dias");
+  $("e-dias-chips").innerHTML = r.dias.map((d, i) =>
+    `<span class="chip on com-chip" style="--c:#F3F3F1">${dataBonita(d)}/${d.slice(2, 4)}<button type="button" class="com-x" data-rmdia="${i}" aria-label="Remover dia">×</button></span>`).join("");
+  const datas = datasDaRepeticao($("e-data").value);
+  const hint = $("e-rep-hint");
+  hint.className = "field-hint";
+  if (r.modo === "nao") hint.textContent = "";
+  else if (datas.length > MAX_REPETICOES) { hint.className = "field-hint warn"; hint.textContent = `São mais de ${MAX_REPETICOES} repetições. Escolha uma data final mais próxima.`; }
+  else {
+    const amostra = datas.slice(0, 6).map((d) => `${dataBonita(d)}/${d.slice(2, 4)}`).join(", ");
+    hint.textContent = datas.length > 1
+      ? `Vai criar ${datas.length} compromissos: ${amostra}${datas.length > 6 ? "…" : ""}`
+      : (r.modo === "dias" ? "Adicione os outros dias acima." : "Escolha até quando repetir.");
+  }
+}
+
+$("e-repetir").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rep]");
+  if (!b) return;
+  state.rep.modo = b.dataset.rep;
+  if ((state.rep.modo === "semanal" || state.rep.modo === "mensal") && !state.rep.ate) {
+    const base = $("e-data").value ? parseYmd($("e-data").value) : new Date();
+    state.rep.ate = ymd(new Date(base.getFullYear(), base.getMonth() + 3, base.getDate()));
+    $("e-ate").value = state.rep.ate;
+  }
+  renderRepetir();
+});
+$("e-ate").addEventListener("change", () => { state.rep.ate = $("e-ate").value; renderRepetir(); });
+$("e-data").addEventListener("change", () => { if (!$("e-repetir-wrap").classList.contains("hidden")) renderRepetir(); });
+$("e-dia-add").addEventListener("click", () => {
+  const d = $("e-dia-extra").value;
+  if (!d) return alert("Escolha o dia no campo ao lado e toque em Adicionar.");
+  if (!state.rep.dias.includes(d) && d !== $("e-data").value) state.rep.dias.push(d);
+  state.rep.dias.sort();
+  $("e-dia-extra").value = "";
+  renderRepetir();
+});
+$("e-dias-chips").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rmdia]");
+  if (!b) return;
+  state.rep.dias.splice(Number(b.dataset.rmdia), 1);
+  renderRepetir();
+});
+
+// Ao editar um compromisso que se repete: só este, ou este e os próximos
+function membrosDaSerie(e, aPartirDe) {
+  if (!e?.serieId) return [];
+  return state.eventos.filter((x) => x.serieId === e.serieId && x.data >= aPartirDe).sort((a, b) => a.data.localeCompare(b.data));
+}
+function renderEscopo() {
+  const e = state.eventos.find((x) => x.id === state.editingId);
+  const proximos = membrosDaSerie(e, e?.data || "");
+  $("e-escopo").innerHTML = [
+    { id: "este", nome: "Só este" },
+    { id: "proximos", nome: `Este e os próximos (${proximos.length})` },
+  ].map((o) => `<button type="button" class="chip ${state.escopo === o.id ? "on" : ""}" data-escopo="${o.id}" style="--c:#F3F3F1">${o.nome}</button>`).join("");
+  $("e-escopo-hint").textContent = state.escopo === "proximos"
+    ? "As mudanças (e a exclusão) valem para este e todos os seguintes. Cada um mantém a própria data."
+    : "As mudanças (e a exclusão) valem só para este dia.";
+}
+$("e-escopo").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-escopo]");
+  if (!b) return;
+  state.escopo = b.dataset.escopo;
+  renderEscopo();
+});
+
 function renderStatusModal() {
   $("e-status").innerHTML = STATUS.map((st) =>
     `<button type="button" class="chip st-chip st-chip-${st.id} ${state.draftStatus === st.id ? "on" : ""}" data-status="${st.id}" style="--c:${st.id === "confirmado" ? "#F3F3F1" : "#B4B4AF"}">${st.id === "confirmado" ? "✓ " : "◷ "}${st.nome}</button>`).join("");
@@ -1100,9 +1244,26 @@ $("save-ev-btn").addEventListener("click", async () => {
   const assunto = titulo ? nomeOficial("assunto", titulo) : "";
   const dados = { status, tipo, com, titulo: assunto, data, inicio, fim, endereco: TIPO[tipo].endereco ? endereco : "", link, local: "", obs: $("e-obs").value.trim(), participantes };
   const btn = $("save-ev-btn");
+  const original = state.eventos.find((x) => x.id === state.editingId);
   btn.disabled = true;
   try {
-    await store.save(state.editingId, dados);
+    if (!state.editingId && state.rep.modo !== "nao") {
+      // Novo compromisso que se repete: cria um para cada data
+      const datas = datasDaRepeticao(data);
+      if (datas.length > MAX_REPETICOES) throw new Error(`são mais de ${MAX_REPETICOES} repetições. Escolha uma data final mais próxima.`);
+      if (datas.length < 2) throw new Error(state.rep.modo === "dias" ? "adicione pelo menos mais um dia." : "escolha até quando repetir.");
+      const serieId = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      await store.saveMany(datas.map((d) => ({ id: null, data: { ...dados, data: d, serieId } })));
+    } else if (original?.serieId && state.escopo === "proximos") {
+      // Editar este e os próximos da série (cada um mantém a sua data)
+      const membros = membrosDaSerie(original, original.data);
+      await store.saveMany(membros.map((x) => ({
+        id: x.id,
+        data: { ...dados, data: x.id === original.id ? dados.data : x.data, serieId: original.serieId },
+      })));
+    } else {
+      await store.save(state.editingId, dados);
+    }
     // Guarda os nomes novos na lista da equipe (para sugerir da próxima vez)
     dados.com.forEach((n) => store.addNome("contato", n));
     if (dados.titulo) store.addNome("assunto", dados.titulo);
@@ -1117,9 +1278,15 @@ $("save-ev-btn").addEventListener("click", async () => {
 
 $("delete-ev-btn").addEventListener("click", async () => {
   if (!state.editingId) return;
-  if (!confirm("Excluir este compromisso para todos que estão marcados?")) return;
+  const original = state.eventos.find((x) => x.id === state.editingId);
+  const serie = original?.serieId && state.escopo === "proximos" ? membrosDaSerie(original, original.data) : [];
+  const msg = serie.length > 1
+    ? `Excluir este e os próximos ${serie.length - 1} compromissos repetidos, para todos que estão marcados?`
+    : "Excluir este compromisso para todos que estão marcados?";
+  if (!confirm(msg)) return;
   try {
-    await store.remove(state.editingId);
+    if (serie.length > 1) await store.removeMany(serie.map((x) => x.id));
+    else await store.remove(state.editingId);
     fecharModal();
   } catch (err) {
     alert("Não foi possível excluir: " + err.message);

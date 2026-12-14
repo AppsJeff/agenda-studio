@@ -125,6 +125,32 @@
           </div>
         </div>
 
+        <!-- Repetir (só ao criar) -->
+        <div id="e-repetir-wrap">
+          <label class="field-label" style="margin-top:8px">Repetir</label>
+          <div id="e-repetir" class="chip-row"></div>
+          <div id="e-ate-wrap" class="hidden">
+            <label class="field-label" style="margin-top:8px">Repetir até</label>
+            <input id="e-ate" type="date" />
+          </div>
+          <div id="e-dias-wrap" class="hidden">
+            <label class="field-label" style="margin-top:8px">Outros dias</label>
+            <div class="com-add-row">
+              <input id="e-dia-extra" type="date" />
+              <button id="e-dia-add" type="button" class="btn-small">+ Adicionar dia</button>
+            </div>
+            <div id="e-dias-chips" class="chip-row com-chips" style="margin-top:8px"></div>
+          </div>
+          <p id="e-rep-hint" class="field-hint"></p>
+        </div>
+
+        <!-- Ao editar um compromisso que se repete -->
+        <div id="e-serie-wrap" class="hidden">
+          <label class="field-label" style="margin-top:8px">Este compromisso se repete — aplicar a</label>
+          <div id="e-escopo" class="chip-row"></div>
+          <p id="e-escopo-hint" class="field-hint"></p>
+        </div>
+
         <label class="field-label" style="margin-top:8px">Quem vai</label>
         <div id="e-pessoas" class="chip-row"></div>
         <p id="e-pessoas-hint" class="field-hint"></p>
