@@ -1059,3 +1059,19 @@ body {
 .st-rep { border: 1px solid var(--line); color: var(--muted); }
 #e-repetir .chip, #e-escopo .chip { text-transform: none; letter-spacing: 0.02em; font-size: 12px; }
 #e-rep-hint, #e-escopo-hint { margin-top: 6px; }
+
+/* ---------- Tela de carregamento ---------- */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 50; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 24px; text-align: center;
+}
+.loading-screen.hidden { display: none; }
+.spinner {
+  width: 28px; height: 28px; margin: 14px 0 4px; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--text);
+  animation: girar 0.9s linear infinite;
+}
+@keyframes girar { to { transform: rotate(360deg); } }
+.loading-msg { font-size: 13px; color: var(--muted); max-width: 300px; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

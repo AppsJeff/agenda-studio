@@ -11,6 +11,15 @@
 <body>
 
   <!-- ===================== TELA DE LOGIN ===================== -->
+  <!-- Tela de carregamento (some quando o app termina de abrir) -->
+  <div id="loading" class="loading-screen">
+    <div class="logo">M<span class="logo-o"></span>usik</div>
+    <p class="login-subtitle">Agenda Studio</p>
+    <div class="spinner" aria-hidden="true"></div>
+    <p id="loading-msg" class="loading-msg">Carregando a agenda…</p>
+    <button id="loading-retry" class="btn-primary hidden" onclick="location.reload()">Tentar de novo</button>
+  </div>
+
   <div id="login-screen" class="login-screen hidden">
     <div class="login-box">
       <div class="logo">M<span class="logo-o"></span>usik</div>

@@ -54,8 +54,31 @@ const TITULOS = {
   contatos: ["Histórico de contatos", "Com quem nos reunimos e sobre o quê"],
 };
 
-const DEMO = typeof firebase === "undefined" ||
-  typeof firebaseConfig === "undefined" || String(firebaseConfig.apiKey).includes("COLE");
+const DEMO = typeof firebaseConfig === "undefined" || String(firebaseConfig.apiKey).includes("COLE");
+
+/* ----- Carregamento: se demorar ou faltar internet, avisa e oferece "Tentar de novo" ----- */
+function carregou() {
+  clearTimeout(window.__avisoLento);
+  const l = document.getElementById("loading");
+  if (l) l.classList.add("hidden");
+}
+function avisoCarregamento(msg) {
+  const m = document.getElementById("loading-msg");
+  if (m) m.textContent = msg;
+  const b = document.getElementById("loading-retry");
+  if (b) b.classList.remove("hidden");
+  const sp = document.querySelector(".spinner");
+  if (sp) sp.style.visibility = "hidden";
+}
+window.__avisoLento = setTimeout(() => avisoCarregamento(
+  navigator.onLine === false
+    ? "Sem internet. Confira o Wi-Fi ou os dados móveis e toque em Tentar de novo."
+    : "Está demorando mais que o normal. Confira a internet e toque em Tentar de novo."), 12000);
+if (!DEMO && typeof firebase === "undefined") {
+  // Os arquivos do Firebase não carregaram (internet fraca ou bloqueada)
+  avisoCarregamento("Não foi possível conectar. Confira a internet e toque em Tentar de novo.");
+  throw new Error("Firebase não carregou");
+}
 
 let state = {
   me: null,            // chave da pessoa logada
@@ -295,6 +318,7 @@ const EMAIL_DE = (typeof EMAILS !== "undefined" && EMAILS) || {};
 let erroPendente = "";
 
 function mostrarQuem() {
+  carregou();
   store.stop();
   state.me = null;
   state.eventos = [];
@@ -387,6 +411,7 @@ function sincronizar() {
 }
 
 function entrarComo(chave, uid, dadosMembro) {
+  carregou();
   if (!PESSOA[chave]) return mostrarQuem();
   state.me = chave;
   state.uid = uid || "";
@@ -428,8 +453,16 @@ if (DEMO) {
 
   auth.onAuthStateChanged(async (user) => {
     if (!user) return mostrarQuem();
-    const doc = await db.collection("membro").doc(user.uid).get().catch(() => null);
-    const chave = doc && doc.exists ? doc.data().chave : null;
+    let doc;
+    try {
+      doc = await db.collection("membro").doc(user.uid).get();
+    } catch (err) {
+      // Falha de conexão: NÃO desloga; só avisa para tentar de novo
+      console.error(err);
+      avisoCarregamento("Não foi possível conectar à agenda. Confira a internet e toque em Tentar de novo.");
+      return;
+    }
+    const chave = doc.exists ? doc.data().chave : null;
     if (!chave || !PESSOA[chave]) {
       erroPendente = "Esse usuário ainda não foi cadastrado na agenda (coleção membro).";
       await auth.signOut();
